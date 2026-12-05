@@ -3,10 +3,12 @@
 // the editor and the exporter start) for an entry whose prepare() uses it.
 
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import * as path from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+
+import { durationOf, parseWav } from '../src/wav.ts';
 
 /** The repository root: plugin.json is here. */
 export const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -69,8 +71,22 @@ export interface EntryRun {
 }
 
 /**
- * Starts the checkout's CLI on `entry`, reads its first stdout line (written
- * after prepare() and the mount), then closes stdin so it exits.
+ * Answers a `probeMedia` request as the Rust bridge would for a WAV:
+ * planDialogue() asks it for each line's length.
+ */
+function probeAnswer(file: string): string {
+  try {
+    const seconds = durationOf(parseWav(readFileSync(file)));
+    return JSON.stringify({ media: { durationSeconds: seconds, audio: [{ durationSeconds: seconds }] } });
+  } catch (error) {
+    return JSON.stringify({ error: `cannot probe ${file}: ${error instanceof Error ? error.message : String(error)}` });
+  }
+}
+
+/**
+ * Starts the checkout's CLI on `entry`, answers its media probes, reads its
+ * first other stdout line (written after prepare() and the mount: the
+ * manifest or an error), then closes stdin so it exits.
  */
 export function runEntry(
   checkout: string,
@@ -89,12 +105,20 @@ export function runEntry(
     let settled = false;
     child.stderr.on('data', (data) => (stderr += data));
     const lines = createInterface({ input: child.stdout });
-    lines.once('line', (line) => {
+    lines.on('line', (line) => {
+      if (firstLine !== undefined) return;
+      let message: unknown;
       try {
-        firstLine = JSON.parse(line);
+        message = JSON.parse(line);
       } catch {
-        firstLine = line;
+        message = line;
       }
+      const probe = (message as { probeMedia?: { path?: string } } | null)?.probeMedia;
+      if (probe?.path !== undefined) {
+        child.stdin.write(`${probeAnswer(probe.path)}\n`);
+        return;
+      }
+      firstLine = message;
       child.stdin.end();
     });
     child.on('error', (error) => {
