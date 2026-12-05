@@ -1,6 +1,6 @@
 # OpenAI-compatible speech plugin (Irodori-TTS, Kokoro, and others)
 
-Date: 2026-12-06. A second-tier [Celesta](https://github.com/mika-f/celesta)
+Date: 2026-12-06. A second-tier [Celesta](https://github.com/celesta-studio/celesta)
 plugin in its own repository, like
 `celesta-studio/celesta-plugin-inochi2d`. It builds on Celesta's
 `@celesta.studio/character` and follows the narration shape of
