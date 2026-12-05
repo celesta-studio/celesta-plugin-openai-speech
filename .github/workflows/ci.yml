@@ -31,11 +31,14 @@ jobs:
       - name: Read the Celesta release to test against
         id: refs
         run: |
-          read -r tag commit < <(grep -v '^#' .github/celesta-version)
-          if [[ "$commit" == main ]]; then
+          read -r tag commit rest < <(grep -v '^#' .github/celesta-version)
+          if [[ "$tag $commit" == "main main" && -z "$rest" ]]; then
             echo 'refs=["main"]' >> "$GITHUB_OUTPUT"
-          else
+          elif [[ "$tag" =~ ^v[0-9] && "$commit" =~ ^[0-9a-f]{40}$ && -z "$rest" ]]; then
             echo "refs=[\"$commit\",\"main\"]" >> "$GITHUB_OUTPUT"
+          else
+            echo ".github/celesta-version must be 'main main' or '<tag> <40-hex commit>'" >&2
+            exit 1
           fi
 
   test:

@@ -57,9 +57,19 @@ jobs:
       - name: Read the Celesta release to build with
         id: celesta
         run: |
-          read -r tag commit < <(grep -v '^#' .github/celesta-version)
+          read -r tag commit rest < <(grep -v '^#' .github/celesta-version)
           if [[ ! "$tag" =~ ^v[0-9] ]]; then
             echo ".github/celesta-version names $tag, not a Celesta release; set it to the first release whose CLI gives an entry's bundle a require" >&2
+            exit 1
+          fi
+          if [[ ! "$commit" =~ ^[0-9a-f]{40}$ || -n "$rest" ]]; then
+            echo ".github/celesta-version must be '<tag> <40-hex commit>', got '$tag $commit $rest'" >&2
+            exit 1
+          fi
+          # The commit must be the tag's, so the range build.mts writes is the tag's.
+          tagged="$(git ls-remote https://github.com/celesta-studio/Celesta "refs/tags/$tag^{}" "refs/tags/$tag" | sort -k2 -r | head -n 1 | cut -f1)"
+          if [[ "$tagged" != "$commit" ]]; then
+            echo "Celesta $tag is commit ${tagged:-<missing>}, not $commit as .github/celesta-version says" >&2
             exit 1
           fi
           echo "Celesta $tag ($commit)"

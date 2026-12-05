@@ -109,7 +109,11 @@ export async function writeEntry(
 }
 
 export interface LockOptions {
-  /** A lock untouched for this long is taken over even if its process lives. */
+  /**
+   * A lock untouched for this long is taken over even if its process lives.
+   * The holder touches it on a timer for as long as it holds it, so this
+   * only has to outlast a frozen process, not a slow server.
+   */
   staleMs: number;
   /** How often a waiter looks again. Defaults to 500 ms. */
   pollMs?: number;
@@ -196,9 +200,14 @@ export async function withKeyLock<T>(
         lastBeat = now;
         utimes(lockPath, new Date(now), new Date(now)).catch(() => {});
       };
+      // Whatever the holder waits for (a queue, a key prompt, a silent
+      // server), the lock stays fresh while it is held.
+      const timer = setInterval(heartbeat, Math.max(1000, Math.min(HEARTBEAT_MS, options.staleMs / 3)));
+      timer.unref();
       try {
         return await run(heartbeat);
       } finally {
+        clearInterval(timer);
         await release(lockPath, token);
       }
     }
@@ -211,19 +220,36 @@ export async function withKeyLock<T>(
   }
 }
 
-/** Writes the lock whole, then links it into place: no one ever sees it empty. */
+const HEARTBEAT_MS = 5000;
+/** Codes of a filesystem that has no hard links (exFAT, FAT, some shares). */
+const NO_LINKS = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS']);
+
+/**
+ * Writes the lock whole, then links it into place: no one ever sees it
+ * empty. Without hard links it is created exclusively and written in place;
+ * a waiter may then see it empty for a moment, which reads as a live lock
+ * (it is judged stale only by age).
+ */
 async function tryAcquire(lockPath: string, token: string): Promise<boolean> {
-  const content: LockContent = { pid: process.pid, startedAt: Date.now(), token };
+  const content = JSON.stringify({ pid: process.pid, startedAt: Date.now(), token } satisfies LockContent);
   const temporary = `${lockPath}.${token}.tmp`;
-  await writeFile(temporary, JSON.stringify(content));
+  await writeFile(temporary, content);
   try {
     await link(temporary, lockPath);
     return true;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EEXIST') return false;
-    throw error;
+    const code = (error as NodeJS.ErrnoException).code ?? '';
+    if (code === 'EEXIST') return false;
+    if (!NO_LINKS.has(code)) throw error;
   } finally {
     await rm(temporary, { force: true });
+  }
+  try {
+    await writeFile(lockPath, content, { flag: 'wx' });
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') return false;
+    throw error;
   }
 }
 
@@ -256,7 +282,15 @@ async function takeOverIfStale(lockPath: string, staleMs: number): Promise<boole
     return true;
   }
   // Someone else's fresh lock: put it back unless yet another took its place.
-  await link(aside, lockPath).catch(() => {});
+  try {
+    await link(aside, lockPath);
+  } catch (error) {
+    // Without hard links, put it back by renaming, unless a lock is there now.
+    if (NO_LINKS.has((error as NodeJS.ErrnoException).code ?? '') && !(await readLock(lockPath))) {
+      await rename(aside, lockPath).catch(() => {});
+      return false;
+    }
+  }
   await unlink(aside).catch(() => {});
   return false;
 }

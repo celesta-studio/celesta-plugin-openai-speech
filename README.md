@@ -110,8 +110,8 @@ const speakers = {
 
 Every speaker takes:
 
-- `baseUrl`: the server. A sub-path behind a reverse proxy is kept. It may
-  not carry credentials.
+- `baseUrl`: the server, without `/v1`. A sub-path behind a reverse proxy
+  is kept. It may not carry credentials, a query, or a fragment.
 - `apiKey`: where the key comes from (see [API keys](#api-keys)).
 - `speed`: OpenAI's `speed`, 0.25–4.
 - `extraBody`: fields the plugin does not know, merged into the request.
@@ -192,10 +192,13 @@ cache or shown in an error.
 
 - `apiKey: { file: '~/.config/celesta/irodori-key' }` reads a file outside
   the project. This is the way that works everywhere.
-- `apiKey: { command: ['op', 'read', 'op://Private/Irodori/credential'] }`
+- `apiKey: { command: ['/opt/homebrew/bin/op', 'read', 'op://Private/Irodori/credential'] }`
   runs a password manager's CLI (1Password's `op`, Keeper Commander, …)
-  without a shell and takes its output. It runs once per process; a prompt
-  such as Touch ID has two minutes.
+  without a shell and takes its output. Give the command's full path
+  (`which op` shows it): the desktop app, started from the Dock or Finder,
+  has only `/usr/bin:/bin:/usr/sbin:/sbin` on its `PATH`. It runs once per
+  process; a prompt such as Touch ID has two minutes. If it fails or is
+  cancelled, the lines still waiting are stopped instead of asking again.
 - `apiKey: { env: 'IRODORI_API_KEY' }` reads an environment variable. The
   desktop app, started from the Dock or Finder, does not see a shell's
   variables; use it from a terminal or CI.
@@ -208,7 +211,13 @@ server kind, every setting that reaches the request except the Irodori
 seed, a reference clip's content, and the revisions. It does not cover
 `baseUrl` or the key, so moving to another server keeps the cache. Keep the
 directory between runs. Runtimes that prepare the same entry at once (the
-editor's preview and export, for example) synthesize each line once.
+editor's preview and export, for example) synthesize each line once: the
+one synthesizing a line holds `<key>.lock` and keeps it fresh, and the
+others wait for its entry. A lock left by a process that died is taken over.
+
+When a failure would meet every remaining line too (the key cannot be read
+or is refused, the server cannot be reached or stops answering), the lines
+still waiting are stopped and the call fails at once.
 
 ## Building
 

@@ -29,6 +29,8 @@ import { durationOf, encodeWav } from './wav.ts';
 const DEFAULT_CACHE_DIR = './.celesta/voices';
 const DEFAULT_CONCURRENCY = 1;
 const DEFAULT_TIMEOUT_MS = 600_000;
+/** A held lock is touched every few seconds, so one untouched this long belongs to a frozen process. */
+const LOCK_STALE_MS = 30_000;
 
 interface Job {
   resolved: ResolvedJob;
@@ -105,18 +107,31 @@ export async function narrate<L extends NarrationLineBase>(
 
   const limit = semaphore(concurrency);
   const voiceMemo = new Map<string, Promise<string>>();
+  // A failure every other line would meet too (no key, no server, a refused
+  // key) stops the lines still queued, instead of a key prompt per line or
+  // a full timeout per line.
+  const stop = new AbortController();
+  const signal = options.signal ? AbortSignal.any([options.signal, stop.signal]) : stop.signal;
+  let fatal: NarrationError | undefined;
+  // Called while the failed line still holds its slot, so no queued line starts first.
+  const failed = (job: Job, error: unknown): void => {
+    if (fatal || stop.signal.aborted || !stopsTheRest(error)) return;
+    fatal = toNarrationError(job, error);
+    stop.abort(fatal);
+  };
   const results = new Map<string, Promise<NarrationAsset>>();
   for (const [key, job] of jobs) {
     results.set(
       key,
-      runJob(job, { cacheDir, timeout, signal: options.signal, startedAt, limit, voiceMemo }).catch((error: unknown) => {
+      runJob(job, { cacheDir, timeout, signal, startedAt, limit, voiceMemo, failed }).catch((error: unknown) => {
         throw toNarrationError(job, error);
       }),
     );
   }
   const settled = await Promise.allSettled(results.values());
-  const failed = settled.find((result): result is PromiseRejectedResult => result.status === 'rejected');
-  if (failed) throw failed.reason;
+  if (fatal) throw fatal;
+  const rejected = settled.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+  if (rejected) throw rejected.reason;
   const assets = new Map<string, NarrationAsset>();
   [...results.keys()].forEach((key, index) => {
     assets.set(key, (settled[index] as PromiseFulfilledResult<NarrationAsset>).value);
@@ -131,6 +146,8 @@ interface RunContext {
   startedAt: number;
   limit: <T>(task: () => Promise<T>) => Promise<T>;
   voiceMemo: Map<string, Promise<string>>;
+  /** Told of a synthesis's failure before its slot is given up. */
+  failed: (job: Job, error: unknown) => void;
 }
 
 async function runJob(job: Job, context: RunContext): Promise<NarrationAsset> {
@@ -164,7 +181,7 @@ async function runJob(job: Job, context: RunContext): Promise<NarrationAsset> {
   return withKeyLock(
     context.cacheDir,
     resolved.key,
-    { staleMs: context.timeout, signal: context.signal },
+    { staleMs: LOCK_STALE_MS, signal: context.signal },
     async (heartbeat) => {
       // Another runtime may have written it while this one waited. Under
       // refresh, only what that runtime wrote while this one waited counts,
@@ -173,16 +190,22 @@ async function runJob(job: Job, context: RunContext): Promise<NarrationAsset> {
       if (hit) return asset(hit, true);
       return context.limit(async () => {
         if (context.signal?.aborted) throw new HttpError('cancelled', resolved.baseUrl, 'cancelled', context.signal.reason);
-        const key = await resolveApiKey(resolved.apiKey, context.signal);
-        const http = {
-          timeoutMs: context.timeout,
-          signal: context.signal,
-          onProgress: heartbeat,
-          ...(key ? { authorization: `Bearer ${key}` } : {}),
-        };
-        const voiceId = resolved.clip ? await ensureVoice(resolved.baseUrl, resolved.clip, http, context.voiceMemo) : undefined;
-        const seed = resolved.server === 'irodori' ? job.pinnedSeed ?? randomSeed() : undefined;
-        const result = await synthesize(resolved, { http, text: resolved.text, voiceId, seed });
+        let result: Awaited<ReturnType<typeof synthesize>>;
+        try {
+          const key = await resolveApiKey(resolved.apiKey, context.signal);
+          const http = {
+            timeoutMs: context.timeout,
+            signal: context.signal,
+            onProgress: heartbeat,
+            ...(key ? { authorization: `Bearer ${key}` } : {}),
+          };
+          const voiceId = resolved.clip ? await ensureVoice(resolved.baseUrl, resolved.clip, http, context.voiceMemo) : undefined;
+          const seed = resolved.server === 'irodori' ? job.pinnedSeed ?? randomSeed() : undefined;
+          result = await synthesize(resolved, { http, text: resolved.text, voiceId, seed });
+        } catch (error) {
+          context.failed(job, error);
+          throw error;
+        }
         // Do not commit an entry for work the caller gave up on.
         if (context.signal?.aborted) throw new HttpError('cancelled', resolved.baseUrl, 'cancelled', context.signal.reason);
         const wav = encodeWav(result.wav);
@@ -213,6 +236,14 @@ async function runJob(job: Job, context: RunContext): Promise<NarrationAsset> {
       return hit ? asset(hit, true) : undefined;
     },
   );
+}
+
+/** A failure the remaining lines would meet too. */
+function stopsTheRest(error: unknown): boolean {
+  if (error instanceof ApiKeyError) return true;
+  if (error instanceof HttpError) return error.kind === 'unreachable' || error.kind === 'timeout';
+  if (error instanceof AdapterError) return error.status === 401 || error.status === 403;
+  return false;
 }
 
 function toNarrationError(job: Job, error: unknown): NarrationError {

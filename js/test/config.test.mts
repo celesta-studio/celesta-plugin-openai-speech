@@ -126,6 +126,15 @@ test('a base URL may not carry credentials', async () => {
   }
 });
 
+test('a base URL may not carry a query or a fragment', async () => {
+  await configError(resolve({ ...irodori, baseUrl: 'https://h.example/irodori?token=abc' }), /query/);
+  await configError(resolve({ ...irodori, baseUrl: 'https://h.example/#x' }), /query|fragment/);
+});
+
+test("a base URL ending in /v1 is refused, since the plugin adds /v1 itself", async () => {
+  await configError(resolve({ ...irodori, baseUrl: 'https://api.example.com/v1/' }), /without `\/v1`/);
+});
+
 test('a base URL must be http or https', async () => {
   await configError(resolve({ ...irodori, baseUrl: 'ftp://h.example' }), /baseUrl/);
   await configError(resolve({ ...irodori, baseUrl: 'not a url' }), /baseUrl/);

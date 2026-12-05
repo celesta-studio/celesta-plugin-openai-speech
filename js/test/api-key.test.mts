@@ -74,6 +74,10 @@ test("a failing command's stdout never reaches the error", async () => {
   );
 });
 
+test('a command that cannot be found asks for its full path', async () => {
+  await assert.rejects(resolveApiKey({ command: ['openai-speech-no-such-command'] }), /full path.*PATH/);
+});
+
 test('a command that prints nothing fails', async () => {
   await assert.rejects(resolveApiKey({ command: [process.execPath, '-e', ''] }), /empty/);
 });

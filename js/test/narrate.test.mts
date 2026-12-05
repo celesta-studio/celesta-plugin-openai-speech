@@ -213,6 +213,42 @@ test('two calls racing on one key synthesize it once', async () => {
   assert.deepEqual(new Set([a?.cached, b?.cached]), new Set([false, true]));
 });
 
+test('two calls synthesize each line once even when the queue outlasts the timeout', async () => {
+  const url = await serve([genericRoute({ delayMs: 250 })]);
+  const speakers = { a: { server: 'generic', baseUrl: url, model: 'm', voice: 'v' } as SpeechVoice };
+  const lines = ['one', 'two', 'three', 'four'].map((text) => ({ id: text, speaker: 'a', text }));
+  // Each line takes 250 ms, so the last one waits 750 ms in the queue: longer than `timeout`.
+  await Promise.all([run(lines, speakers, { timeout: 400 }), run(lines, speakers, { timeout: 400 })]);
+  assert.equal(speechRequests().length, 4);
+});
+
+test('a failing key command stops the queued lines instead of asking again for each', async () => {
+  const counter = path.join(root, `key-runs-${count}`);
+  const command = [process.execPath, '-e', `require('node:fs').appendFileSync(${JSON.stringify(counter)}, 'x\\n'); process.exit(1)`];
+  const url = await serve([genericRoute()]);
+  await failsAt(
+    run(
+      ['one', 'two', 'three'].map((text) => ({ id: text, speaker: 'a', text })),
+      { a: { server: 'generic', baseUrl: url, model: 'm', voice: 'v', apiKey: { command } } },
+    ),
+    'request',
+    /API key command/,
+  );
+  assert.equal(readFileSync(counter, 'utf8').split('\n').filter(Boolean).length, 1);
+});
+
+test('a refused key stops the queued lines', async () => {
+  const url = await serve([genericRoute({ status: 401, body: '{"error":{"message":"bad key"}}' })]);
+  await failsAt(
+    run(['one', 'two', 'three'].map((text) => ({ id: text, speaker: 'a', text })), {
+      a: { server: 'generic', baseUrl: url, model: 'm', voice: 'v' },
+    }),
+    'request',
+    /answered 401/,
+  );
+  assert.equal(speechRequests().length, 1);
+});
+
 test('a line with its own audio is passed over', async () => {
   const url = await serve([genericRoute()]);
   const assets = await run([{ id: 'l', speaker: 'a', text: 'x', audio: './mine.wav' }], {

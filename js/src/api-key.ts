@@ -86,6 +86,14 @@ async function read(source: ApiKeySource, signal: AbortSignal | undefined): Prom
           reject(new ApiKeyError(`the API key command ${command} was cancelled`, signal.reason));
           return;
         }
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+          reject(
+            new ApiKeyError(
+              `the API key command ${command} was not found; give its full path (such as /opt/homebrew/bin/op): the desktop app, started from the Dock or Finder, has only /usr/bin:/bin:/usr/sbin:/sbin on its PATH`,
+            ),
+          );
+          return;
+        }
         const detail = String(stderr).trim().slice(0, 500);
         const how = (error as { killed?: boolean }).killed
           ? `was stopped after ${COMMAND_TIMEOUT_MS} ms`

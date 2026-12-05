@@ -208,6 +208,13 @@ function checkBaseUrl(value: unknown, fail: (message: string) => Error): string 
   if (parsed.username !== '' || parsed.password !== '') {
     throw fail('`baseUrl` may not carry credentials; give the key with `apiKey`');
   }
+  // A query (perhaps a token) would also be written to every cache entry.
+  if (parsed.search !== '' || parsed.hash !== '' || /[?#]/.test(value)) {
+    throw fail('`baseUrl` may not have a query or a fragment; give a key with `apiKey`');
+  }
+  if (/\/v1\/*$/.test(parsed.pathname)) {
+    throw fail("give `baseUrl` without `/v1`, which the plugin adds (e.g. 'https://api.example.com', not '…/v1')");
+  }
   return value.replace(/\/+$/, '');
 }
 
