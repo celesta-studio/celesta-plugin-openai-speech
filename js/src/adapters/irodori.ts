@@ -15,7 +15,7 @@ import { AdapterError, decodeWav, endpoint, isOk, statusError } from './common.t
 import type { AdapterContext, SynthesisResult } from './common.ts';
 
 export async function synthesizeIrodori(job: ResolvedJob, context: AdapterContext): Promise<SynthesisResult> {
-  const url = endpoint(job);
+  const { url, where } = endpoint(job);
   const irodori: Record<string, JsonValue> = { ...(job.body.irodori as Record<string, JsonValue> | undefined) };
   if (context.seed !== undefined) irodori.seed = context.seed;
   const body = {
@@ -33,15 +33,15 @@ export async function synthesizeIrodori(job: ResolvedJob, context: AdapterContex
       // The chunk's own `seed` is not read: the plugin always sends one, and
       // a seed the server picked (up to 2^63) would lose digits as a number.
       const chunk = JSON.parse(data) as { text?: unknown; audio_base64?: unknown };
-      if (typeof chunk.audio_base64 !== 'string') throw new AdapterError('request', `${url} sent a chunk without audio`);
+      if (typeof chunk.audio_base64 !== 'string') throw new AdapterError('request', `${where} sent a chunk without audio`);
       chunks.push({
-        wav: decodeWav(Buffer.from(chunk.audio_base64, 'base64'), `chunk ${chunks.length + 1} of ${url}`),
+        wav: decodeWav(Buffer.from(chunk.audio_base64, 'base64'), `chunk ${chunks.length + 1} of ${where}`),
         text: typeof chunk.text === 'string' ? chunk.text : '',
       });
     } else if (event === 'error') {
       const { error } = JSON.parse(data) as { error?: { message?: unknown; code?: unknown } };
       const message = typeof error?.message === 'string' ? error.message : data;
-      throw new AdapterError('request', `${url} reported an error: ${message}`, {
+      throw new AdapterError('request', `${where} reported an error: ${message}`, {
         code: typeof error?.code === 'string' ? error.code : undefined,
       });
     } else if (event === 'done') {
@@ -49,13 +49,13 @@ export async function synthesizeIrodori(job: ResolvedJob, context: AdapterContex
     }
   });
   if (!isOk(result.status)) throw statusError(url, result.status, result.body);
-  if (!done) throw new AdapterError('request', `${url} ended its stream without \`done\``);
-  if (chunks.length === 0) throw new AdapterError('request', `${url} sent no audio`);
+  if (!done) throw new AdapterError('request', `${where} ended its stream without \`done\``);
+  if (chunks.length === 0) throw new AdapterError('request', `${where} sent no audio`);
   let joined: ReturnType<typeof concatWavs>;
   try {
     joined = concatWavs(chunks.map((chunk) => chunk.wav));
   } catch (error) {
-    throw new AdapterError('request', `${url} sent chunks that cannot be joined: ${(error as Error).message}`, { cause: error });
+    throw new AdapterError('request', `${where} sent chunks that cannot be joined: ${(error as Error).message}`, { cause: error });
   }
   return {
     wav: joined.wav,

@@ -117,6 +117,15 @@ test('trailing slashes of the base URL are trimmed and its path kept', async () 
   assert.equal(job.baseUrl, 'https://h.example/irodori');
 });
 
+test('a base URL may not carry credentials', async () => {
+  await configError(resolve({ ...irodori, baseUrl: 'https://user:hunter2@h.example' }), /credentials.*apiKey/);
+  try {
+    await resolve({ ...irodori, baseUrl: 'https://user:hunter2@h.example' });
+  } catch (error) {
+    assert.doesNotMatch((error as Error).message, /hunter2/);
+  }
+});
+
 test('a base URL must be http or https', async () => {
   await configError(resolve({ ...irodori, baseUrl: 'ftp://h.example' }), /baseUrl/);
   await configError(resolve({ ...irodori, baseUrl: 'not a url' }), /baseUrl/);

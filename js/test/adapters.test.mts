@@ -184,6 +184,15 @@ test('generic: the WAV body is the audio, with no spans', async () => {
   assert.equal(sent.input, 'Hello.');
 });
 
+test('error messages name the origin and path only', async () => {
+  const url = await serve([sseRoute(sseEvent('error', { error: { message: 'busy', code: 'x' } }))]);
+  const withQuery = { ...job('irodori', url), path: '/v1/audio/speech?token=secret' };
+  await rejects(synthesize(withQuery, { http, text: 'x', seed: 1 }), (error) => {
+    assert.doesNotMatch(error.message, /secret/);
+    assert.match(error.message, /\/v1\/audio\/speech reported an error: busy/);
+  });
+});
+
 test('the authorization is sent', async () => {
   const url = await serve([{ method: 'POST', path: '/v1/audio/speech', body: genericWav }]);
   await synthesize(job('generic', url, { model: 'm', voice: 'v' }), { http: { ...http, authorization: 'Bearer k' }, text: 'x' });

@@ -197,10 +197,16 @@ export async function resolveJob(
 function checkBaseUrl(value: unknown, fail: (message: string) => Error): string {
   const hint = "the speaker needs a `baseUrl` such as 'http://127.0.0.1:8088'";
   if (typeof value !== 'string' || !/^https?:\/\/./i.test(value)) throw fail(`${hint}, got ${JSON.stringify(value)}`);
+  let parsed: URL;
   try {
-    new URL(value);
+    parsed = new URL(value);
   } catch {
     throw fail(`${hint}, got ${JSON.stringify(value)}`);
+  }
+  // Credentials in the URL would reach error messages and the cache's
+  // records; the value is not repeated here for the same reason.
+  if (parsed.username !== '' || parsed.password !== '') {
+    throw fail('`baseUrl` may not carry credentials; give the key with `apiKey`');
   }
   return value.replace(/\/+$/, '');
 }

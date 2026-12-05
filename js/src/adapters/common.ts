@@ -41,8 +41,10 @@ export class AdapterError extends Error {
   }
 }
 
-export function endpoint(job: ResolvedJob): string {
-  return `${job.baseUrl}${job.path}`;
+/** Where the job's request goes, and how messages name it (origin and path only). */
+export function endpoint(job: ResolvedJob): { url: string; where: string } {
+  const url = `${job.baseUrl}${job.path}`;
+  return { url, where: displayUrl(url) };
 }
 
 /** The error for a non-2xx answer: its status, its first 500 bytes, and an OpenAI-style error code if it has one. */

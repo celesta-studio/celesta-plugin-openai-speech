@@ -7,8 +7,8 @@ import { decodeWav, endpoint, isOk, statusError } from './common.ts';
 import type { AdapterContext, SynthesisResult } from './common.ts';
 
 export async function synthesizeGeneric(job: ResolvedJob, context: AdapterContext): Promise<SynthesisResult> {
-  const url = endpoint(job);
+  const { url, where } = endpoint(job);
   const response = await postJson(url, { ...job.body, input: context.text, response_format: 'wav' }, context.http);
   if (!isOk(response.status)) throw statusError(url, response.status, response.body);
-  return { wav: decodeWav(response.body, `the answer of ${url}`), spans: [] };
+  return { wav: decodeWav(response.body, `the answer of ${where}`), spans: [] };
 }

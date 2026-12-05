@@ -35,8 +35,24 @@ test('the id is the hash, in the characters the server allows', () => {
   assert.match(id, /^[A-Za-z0-9_-]+$/);
 });
 
+const sameSize = JSON.stringify({ id, bytes: 'RIFF clip bytes'.length });
+
+test('a voice the server holds under another file is refused', async () => {
+  const url = await serve([{ method: 'GET', path: `/v1/audio/voices/${id}`, body: JSON.stringify({ id, bytes: 99999 }) }]);
+  await assert.rejects(ensureVoice(url, clip, http, new Map()), /different file.*celesta-/);
+});
+
+test('an upload refused as existing is checked the same way', async () => {
+  const url = await serve([
+    { method: 'GET', path: `/v1/audio/voices/${id}`, status: 404, body: '{}', times: 1 },
+    { method: 'POST', path: '/v1/audio/voices', status: 409, body: '{}' },
+    { method: 'GET', path: `/v1/audio/voices/${id}`, body: JSON.stringify({ id, bytes: 1 }) },
+  ]);
+  await assert.rejects(ensureVoice(url, clip, http, new Map()), /different file/);
+});
+
 test('a voice the server has is not uploaded', async () => {
-  const url = await serve([{ method: 'GET', path: `/v1/audio/voices/${id}`, body: '{}' }]);
+  const url = await serve([{ method: 'GET', path: `/v1/audio/voices/${id}`, body: sameSize }]);
   assert.equal(await ensureVoice(url, clip, http, new Map()), id);
   assert.deepEqual(server!.requests.map((request) => request.method), ['GET']);
 });
@@ -55,8 +71,9 @@ test('a voice the server lacks is uploaded with its file name', async () => {
 
 test('an upload another client made first counts', async () => {
   const url = await serve([
-    { method: 'GET', path: `/v1/audio/voices/${id}`, status: 404, body: '{}' },
+    { method: 'GET', path: `/v1/audio/voices/${id}`, status: 404, body: '{}', times: 1 },
     { method: 'POST', path: '/v1/audio/voices', status: 409, body: '{"detail":"exists"}' },
+    { method: 'GET', path: `/v1/audio/voices/${id}`, body: sameSize },
   ]);
   assert.equal(await ensureVoice(url, clip, http, new Map()), id);
 });
@@ -75,7 +92,7 @@ test('a refused upload fails with its answer', async () => {
 });
 
 test('one memo checks a server once', async () => {
-  const url = await serve([{ method: 'GET', path: `/v1/audio/voices/${id}`, body: '{}' }]);
+  const url = await serve([{ method: 'GET', path: `/v1/audio/voices/${id}`, body: sameSize }]);
   const memo = new Map<string, Promise<string>>();
   await Promise.all([ensureVoice(url, clip, http, memo), ensureVoice(url, clip, http, memo)]);
   await ensureVoice(url, clip, http, memo);

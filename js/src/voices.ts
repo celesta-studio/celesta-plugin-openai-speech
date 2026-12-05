@@ -38,19 +38,47 @@ export function ensureVoice(
 }
 
 async function upload(baseUrl: string, id: string, clip: ReferenceClip, http: HttpOptions): Promise<string> {
-  const voiceUrl = `${baseUrl}/v1/audio/voices/${id}`;
-  const known = await getUrl(voiceUrl, http);
-  if (isOk(known.status)) return id;
-  if (known.status !== 404) throw statusError(voiceUrl, known.status, known.body);
   let bytes: Uint8Array;
   try {
     bytes = await readFile(clip.path);
   } catch (error) {
     throw new AdapterError('request', `could not read the reference clip ${clip.path}`, { cause: error });
   }
+  const voiceUrl = `${baseUrl}/v1/audio/voices/${id}`;
+  const known = await getUrl(voiceUrl, http);
+  if (isOk(known.status)) return checked(id, known.body, bytes.byteLength, clip);
+  if (known.status !== 404) throw statusError(voiceUrl, known.status, known.body);
   const uploadUrl = `${baseUrl}/v1/audio/voices`;
   const response = await postMultipart(uploadUrl, { voice_id: id }, { field: 'file', name: clip.fileName, bytes }, http);
-  // 409: another runtime uploaded the same clip a moment ago.
-  if (isOk(response.status) || response.status === 409) return id;
+  if (isOk(response.status)) return id;
+  // 409: someone stored that id between the check and the upload. Check it as above.
+  if (response.status === 409) {
+    const again = await getUrl(voiceUrl, http);
+    if (!isOk(again.status)) throw statusError(voiceUrl, again.status, again.body);
+    return checked(id, again.body, bytes.byteLength, clip);
+  }
   throw statusError(uploadUrl, response.status, response.body);
+}
+
+/**
+ * The id is the clip's hash, which a committed cache entry shows. On a
+ * shared server someone could store another file under it first, so a voice
+ * the server already has must at least be the clip's size (the only content
+ * the server reports); otherwise the line fails rather than speaking with
+ * someone else's voice.
+ */
+function checked(id: string, metadata: Uint8Array, size: number, clip: ReferenceClip): string {
+  let reported: unknown;
+  try {
+    reported = (JSON.parse(new TextDecoder().decode(metadata)) as { bytes?: unknown }).bytes;
+  } catch {
+    reported = undefined;
+  }
+  if (reported !== size) {
+    throw new AdapterError(
+      'request',
+      `the server holds a different file under the voice id ${id} (${String(reported)} bytes, not the ${size} of ${clip.fileName}); delete that voice on the server, or change the clip`,
+    );
+  }
+  return id;
 }

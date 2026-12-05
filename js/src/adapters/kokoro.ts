@@ -9,7 +9,7 @@ import { AdapterError, decodeWav, endpoint, isOk, statusError } from './common.t
 import type { AdapterContext, SynthesisResult } from './common.ts';
 
 export async function synthesizeKokoro(job: ResolvedJob, context: AdapterContext): Promise<SynthesisResult> {
-  const url = endpoint(job);
+  const { url, where } = endpoint(job);
   const response = await postJson(
     url,
     {
@@ -27,10 +27,10 @@ export async function synthesizeKokoro(job: ResolvedJob, context: AdapterContext
   try {
     answer = JSON.parse(new TextDecoder().decode(response.body));
   } catch (error) {
-    throw new AdapterError('request', `${url} answered with something that is not JSON`, { cause: error });
+    throw new AdapterError('request', `${where} answered with something that is not JSON`, { cause: error });
   }
-  if (typeof answer?.audio !== 'string') throw new AdapterError('request', `${url} answered without \`audio\``);
-  const wav = decodeWav(Buffer.from(answer.audio, 'base64'), `the audio of ${url}`);
+  if (typeof answer?.audio !== 'string') throw new AdapterError('request', `${where} answered without \`audio\``);
+  const wav = decodeWav(Buffer.from(answer.audio, 'base64'), `the audio of ${where}`);
   const spans: SpeechSpan[] = [];
   if (Array.isArray(answer.timestamps)) {
     for (const stamp of answer.timestamps as { word?: unknown; start_time?: unknown; end_time?: unknown }[]) {
