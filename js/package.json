@@ -1,0 +1,24 @@
+{
+  "name": "@celesta-plugin/celesta-studio.openai-speech",
+  "version": "0.0.1",
+  "private": true,
+  "description": "The OpenAI-compatible speech plugin's module: prepareNarration() for Irodori-TTS-Server, Kokoro-FastAPI, and other servers of POST /v1/audio/speech. A Celesta checkout's scripts/plugins/build.mts bundles it; the unit tests need no checkout.",
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "tsc -p test && vitest run",
+    "test:integration": "vitest run -c vitest.integration.config.mts"
+  },
+  "dependencies": {
+    "eventsource-parser": "^4.1.3",
+    "undici": "^8.14.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}
