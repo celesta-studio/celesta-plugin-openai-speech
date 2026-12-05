@@ -3,5 +3,5 @@
   "version": "0.0.1",
   "license": "MIT OR Apache-2.0",
   "module": "js/src/index.ts",
-  "licenses": ["LICENSE-MIT", "LICENSE-APACHE"]
+  "licenses": ["LICENSE-MIT", "LICENSE-APACHE", "LICENSE-undici", "LICENSE-eventsource-parser"]
 }

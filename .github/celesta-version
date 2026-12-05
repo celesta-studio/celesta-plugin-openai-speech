@@ -1,0 +1,10 @@
+# The Celesta release the plugin is built against: its tag and that tag's
+# commit. scripts/plugins/build.mts from this checkout bundles the module and
+# gives the manifest its `celesta` range (that release's minor), so it is the
+# oldest Celesta the plugin supports. The workflows check out the commit.
+#
+# The plugin needs a Celesta whose CLI gives an entry's bundle a `require`
+# (CommonJS packages such as the bundled undici need it). No release has it
+# yet, so this names `main`; release.yml refuses to publish until it names a
+# release tag.
+main main
