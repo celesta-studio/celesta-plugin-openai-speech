@@ -78,9 +78,18 @@ targets.
   `any`. Its module is bundled by a Celesta checkout's
   `scripts/plugins/build.mts`, with `react` and `@celesta.studio/*` left as
   imports that the runtime serves. The `@celesta.studio/*` packages are not
-  on npm, so the repository's tests must run without a Celesta checkout.
-  Logic under test does not import `@celesta.studio/*`, as in
-  `celesta-plugin-inochi2d`'s `js/src/data.ts`.
+  on npm.
+- Tests come in two layers.
+  - **Unit tests** need neither the servers nor a Celesta checkout. They
+    cover parsing, checks, the cache, and replayed server responses, as
+    `celesta-plugin-inochi2d`'s tests do.
+  - **Integration tests** run against a Celesta checkout. They build the
+    plugin with its `build.mts`, run a composition's `prepare()` through
+    Celesta's CLI with recorded server responses, and plan the narrated
+    lines with `@celesta.studio/character`. They catch what a new Celesta
+    version breaks: the build, the runtime's imports, and the WAV and
+    lip-sync APIs. CI runs them against the oldest Celesta release the
+    plugin supports and against Celesta's `main`.
 - `prepareNarration()` runs inside the React bridge's Node process. Nothing
   may write to stdout, which carries the bridge protocol.
 - Irodori-TTS-Server synthesizes one request at a time by default and
@@ -144,6 +153,7 @@ prepareNarration(lines, {
   signal?,
   revision?,
   refresh?,     // boolean | line ids
+  lipSync?,     // default true; false skips the mouth tracks
 }): Promise<NarratedLine[]>
 ```
 
@@ -154,16 +164,26 @@ untouched.
 
 `spokenText` (else `text`) is what the server reads. For Irodori it may hold
 kanji and emoji (`'えっ、本当に？😮'`), which the subtitle's `text` does not
-show. A new plugin-level line field, `lipSyncText`, gives the kana that the
-mouth's vowel shapes come from. It falls back to `spokenText` (else `text`).
-When the text it falls back to has kanji, or there are no vowels at all,
-the mouth only opens and closes, with a warning. This rule is stricter than
-`loadDialogueLipSync()`, which warns about kanji only when there is no
-explicit `spokenText`. An Irodori `spokenText` usually has kanji, and taking
-vowels from just its kana would give wrong shapes silently. The track is
-built with `@celesta.studio/character`'s exported `decodeWav`,
-`buildEnvelope`, and `lipSyncTimeline`. `lipSyncFromAudio` and
-`waveformVowelText` are not exported.
+show.
+
+The waveform lip sync needs vowels to shape the mouth. An optional
+plugin-level line field, `lipSyncText`, gives them as kana. It matters only
+to a character whose mouth follows the line. A script without lip sync
+never needs it, and `prepareNarration({ lipSync: false })` skips the
+tracks and their warnings altogether. Without `lipSyncText`, the vowels
+come from `spokenText` (else `text`). When the text used, `lipSyncText`
+included, has kanji or no vowels, the mouth only opens and closes. One
+warning per call lists such lines.
+
+This rule is stricter than `loadDialogueLipSync()`, which warns about kanji
+only when there is no explicit `spokenText`. An Irodori `spokenText` usually
+has kanji, and taking vowels from just its kana would give wrong shapes
+silently. `lipSyncText` is not part of the cache key. The track is built
+from the cached WAV on every run, never stored, so editing `lipSyncText`
+takes effect without synthesis. The track is built with
+`@celesta.studio/character`'s exported `decodeWav`, `buildEnvelope`, and
+`lipSyncTimeline`. `lipSyncFromAudio` and `waveformVowelText` are not
+exported.
 
 The timeout is an idle timeout. It runs out when the server sends nothing
 for `timeout` ms, and it restarts with every byte. An Irodori line of
@@ -184,13 +204,26 @@ multipart written by hand), and `ky` or `got`. `ky` runs on the global
 `fetch` and inherits its timeouts. `got` brings far more than is needed.
 The bundled packages' license texts ship with the plugin.
 
+This choice is checked first, before anything else is built. `build.mts`
+bundles the module as ESM with esbuild (`format: 'esm'`,
+`platform: 'node'`), and no `createRequire` banner is added there or in
+the CLI's bundling of the entry. undici is CommonJS and `require`s Node's
+modules. In an ESM bundle such calls can fail at run time with
+`Dynamic require of "…" is not supported`. A minimal module that sends one
+request through bundled undici is built with `build.mts` and run through
+Celesta's CLI. If it fails, requests use `node:http` / `node:https` with a
+`setTimeout` idle timer and a small multipart writer for the one-file
+upload, and `eventsource-parser` stays.
+
 ### Speakers
 
 ```ts
 type SpeechVoice = IrodoriVoice | KokoroVoice | GenericVoice;
 
 interface CommonVoice {
-  baseUrl: string;      // e.g. 'http://127.0.0.1:8088'; '/v1/...' is appended
+  baseUrl: string;      // e.g. 'http://127.0.0.1:8088' or 'https://example.com/irodori';
+                        // trailing slashes are trimmed and '/v1/...' appended as text,
+                        // so a reverse proxy's sub-path is kept
   apiKey?:              // where the key comes from; never the key itself
     | { file: string }                  // e.g. '~/.config/celesta/irodori-key'
     | { command: readonly string[] }    // e.g. ['op', 'read', 'op://Private/Irodori/credential']
@@ -237,6 +270,16 @@ interface GenericVoice extends CommonVoice {
 - **Unknown fields fail at `config`.** The error names the known ones and
   says to pass anything else through `extraBody`, which is how a field newer
   than the plugin is reached.
+- **`extraBody` and merging.** `extraBody` may not set what a typed field
+  covers. This includes `model`, `voice`, `speed`, `instructions`, the
+  typed fields inside `irodori`, and Kokoro's typed fields. Such a key fails
+  at `config`, naming the typed field to use instead. `extraBody` is meant
+  for fields the plugin does not know. The same merge applies to
+  `extraBody` and to a line's `voice` over its speaker:
+  - plain objects merge key by key, recursively;
+  - arrays and scalars replace;
+  - `null` is sent as `null`;
+  - `undefined` is dropped.
 - **Fields the plugin owns** are refused in `extraBody` and in the typed
   options, at `config`, with a hint: `input`, `response_format`,
   `stream_format`, and, for Kokoro's `/dev/captioned_speech`, `stream`
@@ -250,8 +293,11 @@ interface GenericVoice extends CommonVoice {
   - `command`: run with `execFile`, without a shell, and its trimmed stdout
     is the key. This lets a password manager's CLI supply the key, for
     example 1Password's `op read` or Keeper Commander, which can ask for
-    Touch ID. The command runs at most once per process and source, and its
-    stdout never appears in an error. A failure reports the exit status and
+    Touch ID. It runs with a timeout (120 s, long enough for a Touch ID
+    prompt) and the call's `signal`. A success is remembered for the
+    process, per source, so the command runs once. A failure or
+    cancellation is not remembered, so the next run asks again. Its stdout
+    never appears in an error. A failure reports the exit status and
     stderr.
   - `env`: an environment variable. It is for terminals and CI; launched
     from the Dock or Finder, the app does not see shell variables.
@@ -263,11 +309,16 @@ interface GenericVoice extends CommonVoice {
 - **Reference audio.** `voice: { file }` names a clip in the project
   (resolved from the entry file, like `cacheDir`). Before synthesizing, the
   plugin uploads it to Irodori-TTS-Server under the id
-  `celesta-<first 16 hex of its SHA-256>`, the file's extension kept. It
+  `celesta-<first 16 hex of its SHA-256>`. The id has no extension, since
+  the server allows only `[A-Za-z0-9_-]` in ids. The multipart part's file
+  name keeps the clip's extension, which the server uses to store it. It
   asks `GET /v1/audio/voices/{id}` first and uploads with
   `POST /v1/audio/voices` (multipart `file`, `voice_id`) only on a 404, so
   one clip is stored on a server once. A 409 from a concurrent upload counts
-  as success. The request then uses that id as `voice`. The cache key holds
+  as success. The check and upload happen once per `(baseUrl, id)` per
+  call, however many lines use the clip. The clip is hashed on every run,
+  hits included, because its hash is part of the key. A missing clip
+  therefore fails at `config` even when the line is cached. The request then uses that id as `voice`. The cache key holds
   the clip's hash, not its path, so replacing the clip synthesizes again.
   A local server and a remote one need nothing different. The upload API
   takes one waveform file per id. Multi-clip groups (`voices.json`) and
@@ -291,8 +342,9 @@ interface GenericVoice extends CommonVoice {
   failures as an `error` event (`{ error: { message, type, code } }`, for
   example `code: 'synthesis_queue_timeout'` when its queue wait runs out);
   that fails the line at `request` with the server's message. A stream that
-  ends without `done`, or with a chunk at another sample rate, fails at
-  `request` too. The server takes a synthesis slot per chunk, so another
+  ends without `done`, a `done` after no chunk, or a chunk whose sample
+  rate, channel count, sample format, or bit depth differs from the first
+  one's, fails at `request` too. The server takes a synthesis slot per chunk, so another
   client's request may run between two chunks of a line.
 - **`kokoro`:** `POST {baseUrl}/dev/captioned_speech` with
   `response_format: 'wav'`, not streamed. The response is
@@ -316,8 +368,10 @@ placeholder lengths, and `planDialogue()`, `matchVoiceLevels()`, and
 
 As in COEIROINK: `<key>.wav` committed by `<key>.json` (written last,
 through a temporary file and a rename), a format number, a size and SHA-256
-check on read, and a hit that never touches the server. The key is
-`sha256(JSON)` over the format, the adapter (`server`), the text, every
+check on read, and a hit that never touches the server. The key is the
+SHA-256 of canonical JSON, with object keys sorted at every level so that
+the order they were written in does not matter. It covers the format, the
+adapter (`server`), the text, every
 setting that reaches the request body (typed fields, `extraBody`, `model`,
 `voice` with a `{ file }` clip as its hash, `speed`) except
 `irodori.seed`, and the revisions. `baseUrl` and the API key are not in
@@ -346,6 +400,9 @@ seed for each chunk.
   server's own random seeds go up to 2^63 and would lose digits in
   `JSON.parse`. An `irodori.seed` that is not a safe integer fails at
   `config`.
+- Two lines of one call with the same key but different `irodori.seed`
+  fail at `config`, naming both. They would overwrite each other's entry.
+  The error says to give one of them a `revision` to keep both takes.
 - The seed is recorded in the entry, but it is not part of the key.
   - A cache hit with no `irodori.seed` returns the cached take, whatever
     its seed.
@@ -410,12 +467,24 @@ and so does the Celesta Agent Skill's `references/dialogue.md`.
 - Test fixtures: record real responses (SSE stream, captioned JSON, plain
   WAV, voice upload) from the servers. The author's Irodori-TTS-Server
   (CUDA) and Kokoro-FastAPI are reachable from the development machine.
-  Tests replay the responses through undici's `MockAgent` and need neither
-  the servers nor a Celesta checkout.
+  Unit tests replay the responses through a mock transport (undici's
+  `MockAgent`, or a local HTTP server if the requests end up on
+  `node:http`). Integration tests serve the same recordings from a local
+  HTTP server to Celesta's CLI.
 - Whether Kokoro gives word timestamps for English voices, to cover the
   `word` spans with a recorded fixture.
 - How the warning for kanji-only lip sync reaches the author (the bridge's
   stderr through `console.warn`, as `loadDialogueLipSync()` does).
+- The lock's edge cases, with these pitfalls in mind:
+  - Re-check the cache after taking the lock.
+  - Under `refresh`, a waiter accepts an entry written after its own call
+    began, instead of synthesizing a second time.
+  - Write the lock with its pid in one step (a temporary file `link`ed to
+    `<key>.lock`), so no lock is ever seen empty.
+  - Take a stale lock over by renaming it to a unique name and checking
+    that the renamed file is still the stale one, so two waiters cannot
+    remove each other's fresh lock.
+  - Treat `EPERM` from `process.kill(pid, 0)` as alive.
 
 ## Later
 
