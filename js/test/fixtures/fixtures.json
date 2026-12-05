@@ -1,0 +1,75 @@
+{
+  "recorded": "2026-12-05",
+  "irodori": {
+    "health": {
+      "status": "ok",
+      "model": {
+        "id": "irodori-tts",
+        "hf_checkpoint": "Aratako/Irodori-TTS-v4-Small",
+        "model_device": "cuda",
+        "codec_device": "cuda",
+        "model_precision": "bf16",
+        "codec_precision": "bf16",
+        "compile_model": false,
+        "compile_dynamic": false
+      },
+      "runtime": {
+        "preload": false,
+        "loaded": true,
+        "loading": false,
+        "checkpoint": "/root/.cache/huggingface/hub/models--Aratako--Irodori-TTS-v4-Small/snapshots/4c92c7ee2bb15c19a97cf4e86d24fd6bf33b0135/model.safetensors",
+        "load_timeout": 300,
+        "max_concurrent_synthesis": 1,
+        "synthesis_wait_timeout": 300,
+        "max_batch_size": 1,
+        "batch_wait_ms": 20
+      },
+      "voices": {
+        "dir": "voices",
+        "dir_exists": true,
+        "files": 0
+      },
+      "defaults": {
+        "response_format": "wav",
+        "chunking_enabled": true,
+        "chunk_min_chars": 80,
+        "first_sentence_chunk_min_chars": null
+      }
+    }
+  },
+  "kokoro": {
+    "models": {
+      "object": "list",
+      "data": [
+        {
+          "id": "tts-1",
+          "object": "model",
+          "created": 1686935002,
+          "owned_by": "kokoro"
+        },
+        {
+          "id": "tts-1-hd",
+          "object": "model",
+          "created": 1686935002,
+          "owned_by": "kokoro"
+        },
+        {
+          "id": "kokoro",
+          "object": "model",
+          "created": 1686935002,
+          "owned_by": "kokoro"
+        },
+        {
+          "id": "gpt-4o-mini-tts",
+          "object": "model",
+          "created": 1686935002,
+          "owned_by": "kokoro"
+        }
+      ]
+    }
+  },
+  "kokoroWordTimestamps": {
+    "ja": 0,
+    "en": 3
+  }
+}
