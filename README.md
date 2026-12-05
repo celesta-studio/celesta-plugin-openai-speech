@@ -253,5 +253,4 @@ With `LIVE=1 IRODORI_URL=… KOKORO_URL=…` they use real servers instead.
 
 MIT OR Apache-2.0. The bundled [undici](https://github.com/nodejs/undici)
 and [eventsource-parser](https://github.com/rexxars/eventsource-parser) are
-MIT; their license texts are in `third-party/` and go into the plugin's
-`licenses/` when it is built.
+MIT.
