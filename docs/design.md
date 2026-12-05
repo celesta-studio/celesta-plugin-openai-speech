@@ -211,9 +211,12 @@ the CLI's bundling of the entry. undici is CommonJS and `require`s Node's
 modules. In an ESM bundle such calls can fail at run time with
 `Dynamic require of "…" is not supported`. A minimal module that sends one
 request through bundled undici is built with `build.mts` and run through
-Celesta's CLI. If it fails, requests use `node:http` / `node:https` with a
-`setTimeout` idle timer and a small multipart writer for the one-file
-upload, and `eventsource-parser` stays.
+Celesta's CLI. If it fails, the bundling is fixed where the cause is. That
+may be in this plugin's build, or in Celesta's `build.mts` or the CLI's
+bundling, for example by giving ESM bundles a `require`. A fix in Celesta
+is its own pull request there, and it raises the oldest Celesta release
+this plugin supports. Other plugins with CommonJS dependencies gain from
+it too.
 
 ### Speakers
 
