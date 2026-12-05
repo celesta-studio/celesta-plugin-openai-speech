@@ -41,7 +41,8 @@ export async function prepare(): Promise<void> {
 `celesta-studio.openai-speech`, the name it has on
 [registry.celesta.studio](https://registry.celesta.studio).
 
-How it was designed, and why, is in [docs/design.md](docs/design.md).
+How it was designed, and why, is in
+[docs/designs/2026-12-06-openai-compatible-speech.md](docs/designs/2026-12-06-openai-compatible-speech.md).
 
 ## Servers
 

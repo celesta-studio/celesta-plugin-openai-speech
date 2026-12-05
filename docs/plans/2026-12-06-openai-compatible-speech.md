@@ -19,7 +19,7 @@ into PCM samples and spans.
 **Tech Stack:** TypeScript (ESM, Node ≥ 24), undici, eventsource-parser,
 Vitest 5, pnpm.
 
-**Spec:** [`docs/design.md`](design.md). Read it before any task; this plan
+**Spec:** [`docs/designs/2026-12-06-openai-compatible-speech.md`](../designs/2026-12-06-openai-compatible-speech.md). Read it before any task; this plan
 argues from it and does not repeat its reasons.
 
 ## Global Constraints
