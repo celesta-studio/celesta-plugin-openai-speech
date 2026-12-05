@@ -1,0 +1,168 @@
+name: Release
+
+# On a release tag, packages the plugin once (it has no process, so one
+# `any` archive serves every system), attaches the download to a GitHub
+# release, and, once the repository variable REGISTRY_PUBLISH is `true`,
+# publishes the registry archive to registry.celesta.studio. The registry
+# takes it because this repository and this workflow file are registered
+# there for the id `celesta-studio.openai-speech` (Trusted Publishing), so
+# keep this file's name.
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      # vMAJOR.MINOR.PATCH with an optional pre-release, and no build
+      # metadata: the registry refuses `+build` tags.
+      - name: Check release tag format
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          number='(0|[1-9][0-9]*)'
+          identifier='(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)'
+          if [[ ! "$RELEASE_TAG" =~ ^v$number\.$number\.$number(-$identifier(\.$identifier)*)?$ ]]; then
+            echo "Invalid release tag: $RELEASE_TAG (expected vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-PRERELEASE)" >&2
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check release tag matches the plugin version
+        id: version
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          version="$(node -p "require('./plugin.json').version")"
+          if [[ "$RELEASE_TAG" != "v$version" ]]; then
+            echo "Release $RELEASE_TAG does not match the version $version in plugin.json" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # build.mts gives the manifest the checkout's `celesta` range, so the
+      # release must be built against a Celesta release, not main.
+      - name: Read the Celesta release to build with
+        id: celesta
+        run: |
+          read -r tag commit rest < <(grep -v '^#' .github/celesta-version)
+          if [[ ! "$tag" =~ ^v[0-9] ]]; then
+            echo ".github/celesta-version names $tag, not a Celesta release; set it to the first release whose CLI gives an entry's bundle a require" >&2
+            exit 1
+          fi
+          if [[ ! "$commit" =~ ^[0-9a-f]{40}$ || -n "$rest" ]]; then
+            echo ".github/celesta-version must be '<tag> <40-hex commit>', got '$tag $commit $rest'" >&2
+            exit 1
+          fi
+          # The commit must be the tag's, so the range build.mts writes is the tag's.
+          tagged="$(git ls-remote https://github.com/celesta-studio/Celesta "refs/tags/$tag^{}" "refs/tags/$tag" | sort -k2 -r | head -n 1 | cut -f1)"
+          if [[ "$tagged" != "$commit" ]]; then
+            echo "Celesta $tag is commit ${tagged:-<missing>}, not $commit as .github/celesta-version says" >&2
+            exit 1
+          fi
+          echo "Celesta $tag ($commit)"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: celesta-studio/Celesta
+          ref: ${{ steps.celesta.outputs.commit }}
+          path: celesta
+          persist-credentials: false
+
+      - uses: jdx/mise-action@v5.4.0
+        with:
+          version: 2026.11.9
+          working_directory: celesta
+        env:
+          MISE_DISABLE_TOOLS: rust,mr-boxington
+
+      - name: Build the Celesta runtime
+        working-directory: celesta
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --dir packages/react run codegen --locked
+          pnpm run build:runtime
+
+      - name: Test
+        working-directory: js
+        env:
+          CELESTA_CHECKOUT: ${{ github.workspace }}/celesta
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm test
+          pnpm run test:integration
+
+      - name: Package
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: node js/scripts/package.mts --celesta celesta --out dist --version "$VERSION"
+
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: registry
+          path: dist/registry/
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: download
+          path: dist/release/
+          if-no-files-found: error
+
+  github-release:
+    name: GitHub release
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: download
+          path: dist
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.package.outputs.version }}
+        run: |
+          prerelease=()
+          if [[ "$VERSION" == *-* ]]; then prerelease=(--prerelease); fi
+          gh release create "$RELEASE_TAG" dist/*.zip --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$RELEASE_TAG" --generate-notes "${prerelease[@]}"
+
+  # Attests the archive and publishes it in this one job, so the attestation
+  # comes from the run that publishes.
+  publish:
+    name: Publish to the registry
+    needs: package
+    if: vars.REGISTRY_PUBLISH == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      # registry/celesta-studio.openai-speech/any.zip
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: registry
+          path: registry
+
+      - uses: celesta-studio/publish-plugin-action@v1.0.0
+        with:
+          archives: registry

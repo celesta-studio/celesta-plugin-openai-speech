@@ -1,0 +1,10 @@
+# Build output.
+/dist/
+node_modules/
+# Scratch files of the integration tests.
+/js/test-integration/.work/
+# The Celesta checkout the workflows build with.
+/celesta/
+# The demo's narration cache and export.
+/.celesta/
+/demo.mp4

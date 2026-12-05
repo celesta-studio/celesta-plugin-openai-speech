@@ -1,0 +1,19 @@
+{
+  // The options of Celesta's project TypeScript support (packages/cli's
+  // project-types), which a checkout's scripts/plugins/build.mts checks the
+  // module's declarations against. The build script emits the module and
+  // its declarations itself.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noEmit": true,
+    "isolatedModules": true,
+    "allowImportingTsExtensions": true,
+    "skipLibCheck": true,
+    "types": ["node"]
+  },
+  "include": ["src"]
+}

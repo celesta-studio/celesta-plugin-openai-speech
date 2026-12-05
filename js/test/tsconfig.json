@@ -1,0 +1,9 @@
+{
+  // Type-checks the unit tests with the modules they import, which use
+  // nothing of Celesta's. The public module (src/index.ts) imports
+  // @celesta.studio/character; it is checked against a Celesta checkout's
+  // runtime when that checkout's scripts/plugins/build.mts builds the plugin.
+  "extends": "../tsconfig.json",
+  "include": ["./**/*.mts", "../src/**/*.ts"],
+  "exclude": ["../src/index.ts"]
+}

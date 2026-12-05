@@ -385,10 +385,19 @@ preview, its audio pass, schema and refresh runs, export, and MCP. Each
 synthesis therefore holds a lock file, `<key>.lock`, created with `wx` and
 holding its pid and start time. Another runtime that wants the same key
 waits for the entry instead of synthesizing it again. It takes the lock
-over only when the holder's pid is gone, or when the lock is older than
-the idle timeout and its file has not been touched. The holder touches the
-file while the server streams. This keeps one take per key, and a server
-that handles one request at a time does not get the same line twice.
+over only when the holder's pid is gone, or when the file has not been
+touched for 30 seconds. The holder touches it on a timer for as long as it
+holds it, whatever it waits for: the queue of its own lines, a key prompt,
+or a slow server. (An earlier draft touched it only as the server streamed
+and judged staleness by the idle timeout; a line that waited in the queue
+longer than that was then synthesized twice.) Where the filesystem has no
+hard links, the lock is created exclusively in place. This keeps one take
+per key, and a server that handles one request at a time does not get the
+same line twice.
+
+A failure that every remaining line would meet too (the key cannot be read,
+the server cannot be reached or stops answering, a 401 or 403) stops the
+lines still queued: no key prompt per line, no full timeout per line.
 
 The entry records the server's answer: the chunk or word spans, and for
 Irodori the seed of the take.

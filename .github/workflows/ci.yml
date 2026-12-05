@@ -1,0 +1,90 @@
+name: CI
+
+# Unit tests, and the integration tests against the Celesta release the
+# plugin is built against (.github/celesta-version) and against Celesta's
+# main: built by that checkout's build.mts, run by its CLI. A change in
+# Celesta that breaks the plugin shows up on main before it is released.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  refs:
+    name: Celesta versions
+    runs-on: ubuntu-24.04
+    outputs:
+      refs: ${{ steps.refs.outputs.refs }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read the Celesta release to test against
+        id: refs
+        run: |
+          read -r tag commit rest < <(grep -v '^#' .github/celesta-version)
+          if [[ "$tag $commit" == "main main" && -z "$rest" ]]; then
+            echo 'refs=["main"]' >> "$GITHUB_OUTPUT"
+          elif [[ "$tag" =~ ^v[0-9] && "$commit" =~ ^[0-9a-f]{40}$ && -z "$rest" ]]; then
+            echo "refs=[\"$commit\",\"main\"]" >> "$GITHUB_OUTPUT"
+          else
+            echo ".github/celesta-version must be 'main main' or '<tag> <40-hex commit>'" >&2
+            exit 1
+          fi
+
+  test:
+    name: Test (Celesta ${{ matrix.celesta }})
+    needs: refs
+    strategy:
+      fail-fast: false
+      matrix:
+        celesta: ${{ fromJSON(needs.refs.outputs.refs) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: celesta-studio/Celesta
+          ref: ${{ matrix.celesta }}
+          path: celesta
+          persist-credentials: false
+
+      # Node.js and pnpm as the checkout's mise.lock pins them.
+      - uses: jdx/mise-action@v5.4.0
+        with:
+          version: 2026.11.9
+          working_directory: celesta
+        env:
+          MISE_DISABLE_TOOLS: rust,mr-boxington
+
+      - name: Build the Celesta runtime
+        working-directory: celesta
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --dir packages/react run codegen --locked
+          pnpm run build:runtime
+
+      - name: Unit tests
+        working-directory: js
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm test
+
+      - name: Integration tests
+        working-directory: js
+        env:
+          CELESTA_CHECKOUT: ${{ github.workspace }}/celesta
+        run: pnpm run test:integration
