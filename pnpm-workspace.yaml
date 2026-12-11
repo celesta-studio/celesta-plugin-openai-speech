@@ -1,0 +1,6 @@
+packages:
+  - js
+# esbuild's binary comes from its platform package; its install script only
+# checks it, as in Celesta's own workspace.
+allowBuilds:
+  esbuild: false

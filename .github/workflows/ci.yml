@@ -1,9 +1,10 @@
 name: CI
 
-# Unit tests, and the integration tests against the Celesta release the
-# plugin is built against (.github/celesta-version) and against Celesta's
-# main: built by that checkout's build.mts, run by its CLI. A change in
-# Celesta that breaks the plugin shows up on main before it is released.
+# Unit tests of the build scripts and the module, and the integration tests
+# against the Celesta release .github/celesta-version names and against
+# Celesta's main: the plugin built by scripts/package.mts against that
+# checkout's project types, and run by its CLI. A change in Celesta that
+# breaks the plugin shows up on main before it is released.
 
 on:
   push:
@@ -32,14 +33,11 @@ jobs:
         id: refs
         run: |
           read -r tag commit rest < <(grep -v '^#' .github/celesta-version)
-          if [[ "$tag $commit" == "main main" && -z "$rest" ]]; then
-            echo 'refs=["main"]' >> "$GITHUB_OUTPUT"
-          elif [[ "$tag" =~ ^v[0-9] && "$commit" =~ ^[0-9a-f]{40}$ && -z "$rest" ]]; then
-            echo "refs=[\"$commit\",\"main\"]" >> "$GITHUB_OUTPUT"
-          else
-            echo ".github/celesta-version must be 'main main' or '<tag> <40-hex commit>'" >&2
+          if [[ ! "$tag" =~ ^v[0-9] || ! "$commit" =~ ^[0-9a-f]{40}$ || -n "$rest" ]]; then
+            echo ".github/celesta-version must be '<tag> <40-hex commit>'" >&2
             exit 1
           fi
+          echo "refs=[\"$commit\",\"main\"]" >> "$GITHUB_OUTPUT"
 
   test:
     name: Test (Celesta ${{ matrix.celesta }})
@@ -77,11 +75,13 @@ jobs:
           pnpm --dir packages/react run codegen --locked
           pnpm run build:runtime
 
+      - name: Install the build scripts' and the module's packages
+        run: pnpm install --frozen-lockfile
+
       - name: Unit tests
-        working-directory: js
         run: |
-          pnpm install --frozen-lockfile
           pnpm test
+          pnpm --dir js test
 
       - name: Integration tests
         working-directory: js

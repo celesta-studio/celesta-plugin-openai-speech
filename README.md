@@ -222,22 +222,35 @@ still waiting are stopped and the call fails at once.
 
 ## Building
 
-The plugin needs a Celesta whose CLI gives an entry's bundle a `require`,
-which the bundled undici needs; Celesta 0.11.0 does not. Its module needs a
-Celesta checkout to build, as the `@celesta.studio/*` packages are not on
-npm. After `pnpm install && pnpm run build:runtime` in the checkout:
+`scripts/package.mts` builds the plugin: it bundles the module with esbuild,
+leaving `react` and `@celesta.studio/*` to the Celesta that loads it, and
+collects the license texts of the npm packages it bundles under
+`licenses/npm/`. The module's declarations are checked against a Celesta
+checkout's project types, as the `@celesta.studio/*` packages are not on npm
+yet. After `pnpm install && pnpm run build:runtime` in the checkout:
 
 ```bash
-node /path/to/celesta/scripts/plugins/build.mts . --out dist
+pnpm install
 ```
 
-Celesta then loads it from `--plugin-dir dist` or `CELESTA_PLUGIN_PATH`.
+```bash
+node scripts/package.mts --celesta /path/to/celesta
+```
+
+It writes `dist/plugin/celesta-studio.openai-speech/`, which Celesta loads
+from `--plugin-dir dist/plugin` or `CELESTA_PLUGIN_PATH`, and the registry
+archive and the download under `dist/registry/` and `dist/release/`.
+`plugin.json`'s `celesta` is the range of Celesta versions the plugin is
+meant for, written into the manifest as it is; the build fails unless it
+includes the checkout's version.
 
 ## Tests
 
 ```bash
-cd js && pnpm install && pnpm test
+pnpm install && pnpm test && pnpm --dir js test
 ```
+
+`pnpm test` tests the build scripts; `pnpm --dir js test`, the module.
 
 The unit tests need neither the servers nor Celesta: they replay answers
 recorded from real servers (`js/test/fixtures`, recorded by

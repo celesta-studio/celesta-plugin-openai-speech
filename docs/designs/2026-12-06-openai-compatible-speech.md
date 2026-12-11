@@ -75,16 +75,19 @@ targets.
 ## Constraints
 
 - The plugin is component-only (no process) and published for the target
-  `any`. Its module is bundled by a Celesta checkout's
-  `scripts/plugins/build.mts`, with `react` and `@celesta.studio/*` left as
-  imports that the runtime serves. The `@celesta.studio/*` packages are not
-  on npm.
+  `any`. Its own `scripts/package.mts` bundles the module with esbuild,
+  with `react` and `@celesta.studio/*` left as imports that the runtime
+  serves, and checks its declarations against a Celesta checkout's project
+  types, as the `@celesta.studio/*` packages are not on npm. Celesta's
+  `scripts/plugins/build.mts` is for Celesta's own plugins and is not used.
+  `plugin.json`'s `celesta` range is written by hand, as
+  `celesta-plugin-inochi2d` does.
 - Tests come in two layers.
   - **Unit tests** need neither the servers nor a Celesta checkout. They
     cover parsing, checks, the cache, and replayed server responses, as
     `celesta-plugin-inochi2d`'s tests do.
   - **Integration tests** run against a Celesta checkout. They build the
-    plugin with its `build.mts`, run a composition's `prepare()` through
+    plugin with `scripts/package.mts`, run a composition's `prepare()` through
     Celesta's CLI with recorded server responses, and plan the narrated
     lines with `@celesta.studio/character`. They catch what a new Celesta
     version breaks: the build, the runtime's imports, and the WAV and
@@ -217,6 +220,12 @@ bundling, for example by giving ESM bundles a `require`. A fix in Celesta
 is its own pull request there, and it raises the oldest Celesta release
 this plugin supports. Other plugins with CommonJS dependencies gain from
 it too.
+
+It did fail, with `Dynamic require of "node:assert" is not supported`.
+Celesta's CLI now gives an entry's bundle a `require`
+(celesta-studio/Celesta#960), and the plugin's own build also gives its
+bundle one, through an esbuild banner, so the plugin runs on a CLI with or
+without that change (checked on both).
 
 ### Speakers
 
@@ -453,9 +462,9 @@ server's `IRODORI_SYNTHESIS_WAIT_TIMEOUT` (300 s by default) can be raised.
 
 ### Release
 
-A component-only plugin builds one `any.zip`, as Celesta's
-`scripts/package-media-plugins.py` does for its component plugins. It does
-not use inochi2d's per-target Cargo packaging. The repository starts
+A component-only plugin builds one `any.zip` with `scripts/package.mts`,
+which also collects the license texts of the npm packages the module
+bundles under `licenses/npm/`. The repository starts
 local. Pushing it to GitHub is done with the maintainer's go-ahead, and
 registering it for Trusted Publishing on registry.celesta.studio is the
 maintainer's step. The work is done when the plugin, its tests, the release

@@ -4,13 +4,13 @@
 // delivery); こむぎ speaks through Kokoro-FastAPI. planDialogue(),
 // <DialogueSeries>, and the portraits' lip sync are Celesta's own.
 //
-// Build the plugin and the media plugins with a Celesta checkout, start the
+// Build the plugin (see the README) and Celesta's media plugins, start the
 // servers, then export:
 //
-//   node /path/to/celesta/scripts/plugins/build.mts . --out dist
+//   node scripts/package.mts --celesta /path/to/celesta
 //   node /path/to/celesta/scripts/plugins/build.mts /path/to/celesta/plugins/ffmpeg /path/to/celesta/plugins/avfoundation
 //   IRODORI_URL=http://127.0.0.1:8088 KOKORO_URL=http://127.0.0.1:8880 \
-//     celesta-exporter --react demo.tsx demo.mp4 --plugin-dir dist --plugin-dir /path/to/celesta/plugins/dist
+//     celesta-exporter --react demo.tsx demo.mp4 --plugin-dir dist/plugin --plugin-dir /path/to/celesta/plugins/dist
 //
 // The lines are cached in .celesta/voices, so a second export asks no server.
 import * as React from 'react';

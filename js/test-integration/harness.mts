@@ -1,6 +1,7 @@
-// Runs the plugin as Celesta runs it: built by a Celesta checkout's
-// scripts/plugins/build.mts, and loaded by that checkout's CLI (the process
-// the editor and the exporter start) for an entry whose prepare() uses it.
+// Runs the plugin as Celesta runs it: built by scripts/package.mts against a
+// Celesta checkout's project types, and loaded by that checkout's CLI (the
+// process the editor and the exporter start) for an entry whose prepare()
+// uses it.
 
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -51,15 +52,16 @@ function run(command: string, args: string[], options: { cwd?: string; env?: Nod
 
 let built: Promise<string> | undefined;
 
-/** Builds the plugin with the checkout's build.mts, once per test run; returns the directory for CELESTA_PLUGIN_PATH. */
+/** Builds the plugin with scripts/package.mts, once per test run; returns the directory for CELESTA_PLUGIN_PATH. */
 export function buildPlugin(checkout: string): Promise<string> {
   built ??= (async () => {
     const out = path.join(workRoot, 'dist');
     rmSync(out, { recursive: true, force: true });
-    await run(process.execPath, [path.join(checkout, 'scripts/plugins/build.mts'), repoRoot, '--out', out], {
-      cwd: checkout,
+    mkdirSync(out, { recursive: true });
+    await run(process.execPath, [path.join(repoRoot, 'scripts/package.mts'), '--celesta', checkout, '--out', out], {
+      cwd: repoRoot,
     });
-    return out;
+    return path.join(out, 'plugin');
   })();
   return built;
 }
