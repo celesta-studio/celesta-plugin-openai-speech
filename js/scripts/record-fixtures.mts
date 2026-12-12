@@ -42,7 +42,7 @@ const irodoriLine = {
   voice: 'none',
   response_format: 'wav',
   stream_format: 'sse',
-  irodori: { caption: '落ち着いた女性の声', chunk_min_chars: 10, seed: 42 },
+  irodori: { voice_caption: '落ち着いた女性の声', chunk_min_chars: 10, seed: 42 },
 };
 const sse = await post(`${irodori}/v1/audio/speech`, irodoriLine);
 if (!sse.ok) throw new Error(`Irodori answered ${sse.status}: ${await sse.text()}`);

@@ -9,15 +9,23 @@ export type FieldType =
   | 'object'
   | { readonly oneOf: readonly string[] };
 
-/** Irodori-TTS-Server's `IrodoriOptions` (src/irodori_openai_tts/app.py at b3c34e1). */
+/**
+ * Irodori-TTS-Server's `IrodoriOptions` for Irodori-TTS v5
+ * (src/irodori_openai_tts/app.py at 274f55f). The server serves v5
+ * checkpoints only.
+ */
 export const IRODORI_FIELDS: Readonly<Record<string, FieldType>> = {
-  caption: 'string',
+  voice_caption: 'string',
+  style_caption: 'string',
   ref_wav: 'string',
   ref_wavs: 'string[]',
   ref_latent: 'string',
   ref_latents: 'string[]',
   ref_embed: 'string',
   no_ref: 'boolean',
+  original_text: 'string',
+  continuation_wav: 'string',
+  continuation_latent: 'string',
   seconds: 'number',
   duration_scale: 'number',
   min_seconds: 'number',
@@ -31,12 +39,16 @@ export const IRODORI_FIELDS: Readonly<Record<string, FieldType>> = {
   num_candidates: 'integer',
   decode_mode: { oneOf: ['sequential', 'batch'] },
   cfg_scale_text: 'number',
-  cfg_scale_caption: 'number',
   cfg_scale_speaker: 'number',
-  cfg_guidance_mode: { oneOf: ['independent', 'joint', 'alternating'] },
-  cfg_scale: 'number',
+  cfg_scale_voice: 'number',
+  cfg_scale_style: 'number',
+  cfg_scale_tag: 'number',
+  cfg_guidance_mode: { oneOf: ['independent', 'alternating'] },
   cfg_min_t: 'number',
   cfg_max_t: 'number',
+  cfg_min_t_voice: 'number',
+  cfg_min_t_style: 'number',
+  cfg_min_t_tag: 'number',
   truncation_factor: 'number',
   rescale_k: 'number',
   rescale_sigma: 'number',
@@ -44,17 +56,31 @@ export const IRODORI_FIELDS: Readonly<Record<string, FieldType>> = {
   speaker_kv_scale: 'number',
   speaker_kv_min_t: 'number',
   speaker_kv_max_layers: 'integer',
+  speaker_uncond_mode: { oneOf: ['mask', 'noise'] },
   seed: 'integer',
   trim_tail: 'boolean',
   tail_window_size: 'integer',
   tail_std_threshold: 'number',
   tail_mean_threshold: 'number',
   max_text_len: 'integer',
-  max_caption_len: 'integer',
+  max_voice_len: 'integer',
+  max_style_len: 'integer',
   lora_adapter: 'string',
   chunking_enabled: 'boolean',
   chunk_min_chars: 'integer',
   first_sentence_chunk_min_chars: 'integer',
+};
+
+/**
+ * Irodori-TTS v4's options that v5 no longer has, and what replaces them, as
+ * the server names them (`REMOVED_OPTIONS`). A server of v4 still takes them
+ * through `extraBody`.
+ */
+export const IRODORI_V4_FIELDS: Readonly<Record<string, string>> = {
+  caption: '`voice_caption` (who speaks) and `style_caption` (how it is spoken)',
+  cfg_scale_caption: '`cfg_scale_voice` and `cfg_scale_style`',
+  max_caption_len: '`max_voice_len` and `max_style_len`',
+  cfg_scale: 'the per-condition `cfg_scale_*` options',
 };
 
 /** Kokoro-FastAPI's `NormalizationOptions` (api/src/structures/schemas.py at b59f648). */

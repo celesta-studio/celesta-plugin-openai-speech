@@ -56,7 +56,7 @@ export async function prepare(): Promise<void> {
     ],
     {
       speakers: {
-        irodori: { server: 'irodori', baseUrl: process.env.IRODORI_URL!, voice: 'none', irodori: { caption: '落ち着いた女性の声' } },
+        irodori: { server: 'irodori', baseUrl: process.env.IRODORI_URL!, voice: 'none', irodori: { voice_caption: '落ち着いた女性の声' } },
         kokoro: { server: 'kokoro', baseUrl: process.env.KOKORO_URL!, voice: 'jf_alpha' },
       },
     },

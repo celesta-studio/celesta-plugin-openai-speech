@@ -56,7 +56,7 @@ async function rejects(promise: Promise<unknown>, check: (error: AdapterError) =
 
 test('Irodori: the chunks are joined, with a span and the seed', async () => {
   const url = await serve([sseRoute(irodoriSse)]);
-  const result = await synthesize(job('irodori', url, { model: 'irodori-tts', irodori: { caption: 'x' } }), {
+  const result = await synthesize(job('irodori', url, { model: 'irodori-tts', irodori: { voice_caption: 'x' } }), {
     http,
     text: 'こんにちは、今日はいい天気ですね。散歩に行きましょう。',
     seed: 42,
@@ -79,7 +79,7 @@ test('Irodori: the chunks are joined, with a span and the seed', async () => {
   assert.equal(sent.stream_format, 'sse');
   assert.equal(sent.response_format, 'wav');
   assert.equal(sent.voice, 'celesta-abc');
-  assert.deepEqual(sent.irodori, { caption: 'x', seed: 42 });
+  assert.deepEqual(sent.irodori, { voice_caption: 'x', seed: 42 });
 });
 
 test('Irodori: an error event fails the request with its code', async () => {

@@ -16,6 +16,7 @@ import {
   COMMON_FIELDS,
   DEFAULT_MODELS,
   IRODORI_FIELDS,
+  IRODORI_V4_FIELDS,
   KOKORO_NORMALIZATION_FIELDS,
   OWNED_FIELDS,
   SERVER_FIELDS,
@@ -242,6 +243,11 @@ function checkNested(
   for (const [field, fieldValue] of Object.entries(value)) {
     if (fieldValue === undefined) continue;
     const type = table[field];
+    if (type === undefined && table === IRODORI_FIELDS && Object.prototype.hasOwnProperty.call(IRODORI_V4_FIELDS, field)) {
+      throw fail(
+        `\`${name}.${field}\` is Irodori-TTS v4's; v5 uses ${IRODORI_V4_FIELDS[field]} (for a v4 server, send it through \`extraBody\`)`,
+      );
+    }
     if (type === undefined) {
       throw fail(`unknown field \`${name}.${field}\`; pass fields the plugin does not know through \`extraBody\``);
     }

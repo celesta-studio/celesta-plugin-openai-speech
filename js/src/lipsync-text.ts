@@ -11,7 +11,9 @@ import type { NarrationLineBase } from './types.ts';
  */
 export function chooseLipSyncText(line: NarrationLineBase): { text: string; hasKanji: boolean } {
   const chosen = line.lipSyncText ?? line.spokenText ?? line.text;
-  const text = typeof chosen === 'string' ? chosen : '';
+  // Irodori-TTS v5's tags, `[soft giggle]` and `<whisper>…</whisper>`, are
+  // not spoken; their romaji would read as vowels.
+  const text = typeof chosen === 'string' ? chosen.replace(/\[[^[\]]*\]|<\/?[A-Za-z][A-Za-z_-]*>/g, '') : '';
   return { text, hasKanji: /\p{Script=Han}/u.test(text) };
 }
 

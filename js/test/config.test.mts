@@ -32,28 +32,28 @@ async function configError(promise: Promise<unknown>, pattern: RegExp): Promise<
 }
 
 test('an Irodori speaker becomes a speech request with its seed held apart', async () => {
-  const job = await resolve({ ...irodori, irodori: { caption: 'x', seed: 42, num_steps: 8 } });
+  const job = await resolve({ ...irodori, irodori: { voice_caption: 'x', seed: 42, num_steps: 8 } });
   assert.equal(job.server, 'irodori');
   assert.equal(job.path, '/v1/audio/speech');
   assert.equal(job.baseUrl, 'http://127.0.0.1:8088');
   assert.equal(job.text, 'こんにちは。');
   assert.equal(job.body.model, 'irodori-tts');
-  assert.deepEqual(job.body.irodori, { caption: 'x', num_steps: 8 });
+  assert.deepEqual(job.body.irodori, { voice_caption: 'x', num_steps: 8 });
   assert.equal(job.pinnedSeed, 42);
 });
 
 test('the seed is not part of the key, the other settings are', async () => {
-  const a = await resolve({ ...irodori, irodori: { caption: 'x', seed: 1 } });
-  const b = await resolve({ ...irodori, irodori: { caption: 'x', seed: 2 } });
-  const c = await resolve({ ...irodori, irodori: { caption: 'y', seed: 1 } });
+  const a = await resolve({ ...irodori, irodori: { voice_caption: 'x', seed: 1 } });
+  const b = await resolve({ ...irodori, irodori: { voice_caption: 'x', seed: 2 } });
+  const c = await resolve({ ...irodori, irodori: { voice_caption: 'y', seed: 1 } });
   assert.equal(a.key, b.key);
   assert.notEqual(a.key, c.key);
   assert.match(a.key, /^[0-9a-f]{32}$/);
 });
 
 test('the order settings are written in does not change the key', async () => {
-  const a = await resolve({ ...irodori, irodori: { caption: 'x', num_steps: 8 }, speed: 1.2 });
-  const b = await resolve({ speed: 1.2, irodori: { num_steps: 8, caption: 'x' }, baseUrl: irodori.baseUrl, server: 'irodori' });
+  const a = await resolve({ ...irodori, irodori: { voice_caption: 'x', num_steps: 8 }, speed: 1.2 });
+  const b = await resolve({ speed: 1.2, irodori: { num_steps: 8, voice_caption: 'x' }, baseUrl: irodori.baseUrl, server: 'irodori' });
   assert.equal(a.key, b.key);
 });
 
@@ -78,10 +78,30 @@ test('an unknown Irodori field fails and points at extraBody', async () => {
 
 test('Irodori fields are checked against their types', async () => {
   await configError(resolve({ ...irodori, irodori: { num_steps: 1.5 } }), /`irodori\.num_steps`.*integer/);
-  await configError(resolve({ ...irodori, irodori: { caption: 3 as never } }), /`irodori\.caption`.*string/);
+  await configError(resolve({ ...irodori, irodori: { style_caption: 3 as never } }), /`irodori\.style_caption`.*string/);
   await configError(resolve({ ...irodori, irodori: { t_schedule_mode: 'fast' as never } }), /linear.*sway/);
   await configError(resolve({ ...irodori, irodori: { ref_wavs: ['a', 1] as never } }), /`irodori\.ref_wavs`/);
   await configError(resolve({ ...irodori, irodori: { cfg_scale_text: Number.NaN } }), /`irodori\.cfg_scale_text`.*number/);
+});
+
+test("Irodori-TTS v4's options are refused, naming v5's", async () => {
+  await configError(resolve({ ...irodori, irodori: { caption: 'x' } as never }), /`irodori\.caption`.*v4.*voice_caption.*style_caption/);
+  await configError(resolve({ ...irodori, irodori: { cfg_scale_caption: 3 } as never }), /cfg_scale_voice/);
+  await configError(resolve({ ...irodori, irodori: { cfg_guidance_mode: 'joint' } as never }), /independent.*alternating/);
+});
+
+test("a v4 server's caption can still be sent through extraBody", async () => {
+  const job = await resolve({ ...irodori, extraBody: { irodori: { caption: 'x' } } });
+  assert.deepEqual(job.body.irodori, { caption: 'x' });
+});
+
+test('v5 options are typed', async () => {
+  const job = await resolve({
+    ...irodori,
+    irodori: { voice_caption: 'v', style_caption: 's', cfg_scale_tag: 5, speaker_uncond_mode: 'noise', max_style_len: 64 },
+  });
+  assert.deepEqual(job.body.irodori, { voice_caption: 'v', style_caption: 's', cfg_scale_tag: 5, speaker_uncond_mode: 'noise', max_style_len: 64 });
+  await configError(resolve({ ...irodori, irodori: { speaker_uncond_mode: 'zero' as never } }), /mask.*noise/);
 });
 
 test('a seed must be a safe integer', async () => {
@@ -90,14 +110,14 @@ test('a seed must be a safe integer', async () => {
 
 test('extraBody may not set what a typed field covers', async () => {
   await configError(resolve({ ...irodori, extraBody: { model: 'x' } }), /use `model`/);
-  await configError(resolve({ ...irodori, extraBody: { irodori: { caption: 'x' } } }), /use `irodori\.caption`/);
+  await configError(resolve({ ...irodori, extraBody: { irodori: { voice_caption: 'x' } } }), /use `irodori\.voice_caption`/);
   await configError(resolve({ ...irodori, extraBody: { speed: 2 } }), /use `speed`/);
 });
 
 test('extraBody carries fields the plugin does not know', async () => {
-  const job = await resolve({ ...irodori, irodori: { caption: 'x' }, extraBody: { foo: { bar: 1 }, irodori: { new_option: true } } });
+  const job = await resolve({ ...irodori, irodori: { voice_caption: 'x' }, extraBody: { foo: { bar: 1 }, irodori: { new_option: true } } });
   assert.deepEqual(job.body.foo, { bar: 1 });
-  assert.deepEqual(job.body.irodori, { caption: 'x', new_option: true });
+  assert.deepEqual(job.body.irodori, { voice_caption: 'x', new_option: true });
 });
 
 test('fields the plugin owns are refused', async () => {
@@ -142,10 +162,10 @@ test('a base URL must be http or https', async () => {
 
 test("a line's voice is merged over its speaker's", async () => {
   const job = await resolve(
-    { ...irodori, irodori: { caption: 'a', num_steps: 8 } },
-    { voice: { irodori: { caption: 'b' } } },
+    { ...irodori, irodori: { voice_caption: 'a', num_steps: 8 } },
+    { voice: { irodori: { voice_caption: 'b' } } },
   );
-  assert.deepEqual(job.body.irodori, { caption: 'b', num_steps: 8 });
+  assert.deepEqual(job.body.irodori, { voice_caption: 'b', num_steps: 8 });
 });
 
 test("a line's voice may not change the server", async () => {

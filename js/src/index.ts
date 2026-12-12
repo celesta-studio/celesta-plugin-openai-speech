@@ -43,7 +43,7 @@ export type NarratedLine<L extends SpeechNarrationLine = SpeechNarrationLine> = 
  *   { id: 'intro', speaker: 'narrator', text: '今日はいい天気ですね。', lipSyncText: 'きょうはいいてんきですね' },
  * ], {
  *   speakers: {
- *     narrator: { server: 'irodori', baseUrl: 'http://127.0.0.1:8088', voice: 'none', irodori: { caption: '落ち着いた女性の声' } },
+ *     narrator: { server: 'irodori', baseUrl: 'http://127.0.0.1:8088', voice: 'none', irodori: { voice_caption: '落ち着いた女性の声' } },
  *   },
  * });
  * plan = await planDialogue(lines, { fps: 30 });

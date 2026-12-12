@@ -16,6 +16,12 @@ test('kanji anywhere in the chosen text is reported, lipSyncText included', () =
   assert.equal(chooseLipSyncText({ id: 'a', text: '今日', lipSyncText: 'きょう' }).hasKanji, false);
 });
 
+test("Irodori-TTS v5's tags are left out of the text the vowels come from", () => {
+  const chosen = chooseLipSyncText({ id: 'a', text: 'x', spokenText: '[soft giggle]えへへ、<whisper>ないしょ</whisper>' });
+  assert.equal(chosen.text, 'えへへ、ないしょ');
+  assert.equal(chosen.hasKanji, false);
+});
+
 test('the timeline becomes a keyframe at each change', () => {
   assert.deepEqual(timelineToKeyframes(['closed', 'a', 'a', 'i'], 100), [
     { seconds: 0, mouth: 'closed' },

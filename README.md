@@ -3,8 +3,8 @@
 A [Celesta](https://github.com/celesta-studio/celesta) plugin that narrates a
 script through a speech server with OpenAI's `POST /v1/audio/speech` API:
 
-- [Irodori-TTS-Server](https://github.com/Aratako/Irodori-TTS-Server), with
-  Irodori-TTS's captions, emoji, and voice cloning;
+- [Irodori-TTS-Server](https://github.com/Aratako/Irodori-TTS-Server) with
+  Irodori-TTS v5, with its voice and style captions, tags, and voice cloning;
 - [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI);
 - any other server of that API.
 
@@ -19,7 +19,7 @@ export async function prepare(): Promise<void> {
   const lines = await prepareNarration(
     [
       { id: 'intro', speaker: 'narrator', text: '今日はいい天気ですね。', lipSyncText: 'きょうはいいてんきですね' },
-      { id: 'reply', speaker: 'narrator', text: 'えっ、本当に？', spokenText: 'えっ、本当に？😮', voice: { irodori: { caption: '驚いた声' } } },
+      { id: 'reply', speaker: 'narrator', text: 'えっ、本当に？', spokenText: '[surprised gasp]えっ、本当に？', voice: { irodori: { style_caption: '驚いた様子で話す。' } } },
     ],
     {
       speakers: {
@@ -27,7 +27,7 @@ export async function prepare(): Promise<void> {
           server: 'irodori',
           baseUrl: 'http://127.0.0.1:8088',
           voice: 'none',
-          irodori: { caption: '落ち着いた、近い距離感の女性話者' },
+          irodori: { voice_caption: '落ち着いた、近い距離感の女性話者', style_caption: '穏やかに話す。' },
         },
       },
     },
@@ -49,7 +49,11 @@ How it was designed, and why, is in
 ### Irodori-TTS-Server
 
 Start [Irodori-TTS-Server](https://github.com/Aratako/Irodori-TTS-Server) as
-its README says. On a machine without CUDA it is slow: about three times
+its README says. The plugin follows the server for Irodori-TTS v5, which
+serves v5 checkpoints only. A server for v4 or earlier takes options v5
+renamed (`caption` and the like); the plugin refuses those with the v5
+names, and `extraBody: { irodori: { caption: '…' } }` still sends one to
+such a server. On a machine without CUDA it is slow: about three times
 real time with the Small model on a Mac. A CUDA GPU makes it fast, about a
 quarter of real time once the model is loaded. Run it on such a machine and
 point `baseUrl` at it. To require a key there, set `IRODORI_API_KEY` on the
@@ -76,8 +80,8 @@ sets `DEFAULT_VOICE_CODE`.
 `speed`, `instructions`) and asks for a WAV. Anything else the server takes
 goes in `extraBody`.
 
-Checked against Irodori-TTS-Server `b3c34e1` with
-`Aratako/Irodori-TTS-v4-Small` and Kokoro-FastAPI `b59f648`, on 2026-12-05.
+Checked against Irodori-TTS-Server `274f55f` with
+`Aratako/Irodori-TTS-v5-Small` and Kokoro-FastAPI `b59f648`, on 2026-12-12.
 
 ## Speakers
 
@@ -87,13 +91,13 @@ fields fail before any request, with the known ones listed.
 
 ```ts
 const speakers = {
-  // Irodori: a registered voice, 'none' for a caption-only voice, or a clip in the project.
+  // Irodori: a registered voice, 'none' for a voice from irodori.voice_caption, or a clip in the project.
   narrator: {
     server: 'irodori',
     baseUrl: 'https://gpu.example/irodori',
     apiKey: { file: '~/.config/celesta/irodori-key' },
     voice: { file: './voices/narrator.wav' },
-    irodori: { caption: '落ち着いた声', num_steps: 40, cfg_scale_speaker: 5 },
+    irodori: { style_caption: '落ち着いた話し方。', num_steps: 40, cfg_scale_speaker: 5 },
   },
   // Kokoro.
   guide: { server: 'kokoro', baseUrl: 'http://127.0.0.1:8880', voice: 'af_heart', speed: 1.1 },
@@ -121,21 +125,26 @@ Every speaker takes:
 - `revision`: any string. Changing it synthesizes the speaker's lines again.
 
 A line's `voice` changes its speaker's voice for that line, field by field,
-for example `voice: { irodori: { caption: '怒った声' } }`.
+for example `voice: { irodori: { style_caption: '怒った様子で話す。' } }`.
 
 ## Delivery with Irodori
 
-Irodori-TTS takes its delivery from three things:
+Irodori-TTS v5 takes its voice and delivery from:
 
-- the `caption`, a free description of the voice and mood
-  (`'ささやくような、近い距離感の女性話者'`);
-- emoji in the text the server reads (`'えっ、本当に？😮'`), which the
-  model card describes;
-- the reference voice.
+- the speaker: a reference voice, or `irodori.voice_caption`, a free
+  description of who speaks (`'落ち着いた低めの女性の声。'`) used with
+  `voice: 'none'`. The two are not combined;
+- `irodori.style_caption`, how it is spoken (`'ささやくように、いたずらっぽく話す。'`),
+  with any speaker;
+- tags in the text the server reads: free-form ones such as
+  `[soft breathy giggle]`, and scoped ones such as `<whisper>…</whisper>`,
+  `<emphasis>`, `<soft>`, `<fast>`, `<slow>`, `<stress>`, and `<forceful>`.
+  `irodori.cfg_scale_tag` sets how strongly they apply.
 
 It cannot be told a reading or an accent: the text goes to its tokenizer as
-written. Put what the server should read, emoji included, in `spokenText`;
-the subtitle shows `text`.
+written. Put what the server should read, tags included, in `spokenText`;
+the subtitle shows `text`. Tags are left out of the text the mouth's vowels
+come from.
 
 ### Reference voices
 
@@ -210,8 +219,11 @@ Entries are in `./.celesta/voices` beside the entry file (`cacheDir`
 changes it): `<key>.wav` and `<key>.json`. The key covers the text, the
 server kind, every setting that reaches the request except the Irodori
 seed, a reference clip's content, and the revisions. It does not cover
-`baseUrl` or the key, so moving to another server keeps the cache. Keep the
-directory between runs. Runtimes that prepare the same entry at once (the
+`baseUrl` or the key, so moving to another server keeps the cache. Nor does
+it cover the model the server runs: after the server moves to another
+model (Irodori-TTS v4 to v5, for one), lines whose request is unchanged
+still come from the cache, so change the speaker's `revision` to hear the
+new model. Keep the directory between runs. Runtimes that prepare the same entry at once (the
 editor's preview and export, for example) synthesize each line once: the
 one synthesizing a line holds `<key>.lock` and keeps it fresh, and the
 others wait for its entry. A lock left by a process that died is taken over.

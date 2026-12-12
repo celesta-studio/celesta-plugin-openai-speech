@@ -32,15 +32,22 @@ export interface CommonVoice {
   revision?: string;
 }
 
-/** Irodori-TTS-Server's `irodori` request options (checked at b3c34e1). */
+/** Irodori-TTS-Server's `irodori` request options for Irodori-TTS v5 (checked at 274f55f). */
 export interface IrodoriOptions {
-  caption?: string;
+  /** Who speaks. A speaker source of its own: not combined with a reference voice. */
+  voice_caption?: string;
+  /** How it is spoken. Works with any speaker source. */
+  style_caption?: string;
   ref_wav?: string;
   ref_wavs?: string[];
   ref_latent?: string;
   ref_latents?: string[];
   ref_embed?: string;
   no_ref?: boolean;
+  /** With `continuation_wav` or `continuation_latent`: the transcript of the speech to continue. */
+  original_text?: string;
+  continuation_wav?: string;
+  continuation_latent?: string;
   seconds?: number;
   duration_scale?: number;
   min_seconds?: number;
@@ -54,12 +61,17 @@ export interface IrodoriOptions {
   num_candidates?: number;
   decode_mode?: 'sequential' | 'batch';
   cfg_scale_text?: number;
-  cfg_scale_caption?: number;
   cfg_scale_speaker?: number;
-  cfg_guidance_mode?: 'independent' | 'joint' | 'alternating';
-  cfg_scale?: number;
+  cfg_scale_voice?: number;
+  cfg_scale_style?: number;
+  /** Strength of the tags written in the text, such as `[soft giggle]` or `<whisper>…</whisper>`. */
+  cfg_scale_tag?: number;
+  cfg_guidance_mode?: 'independent' | 'alternating';
   cfg_min_t?: number;
   cfg_max_t?: number;
+  cfg_min_t_voice?: number;
+  cfg_min_t_style?: number;
+  cfg_min_t_tag?: number;
   truncation_factor?: number;
   rescale_k?: number;
   rescale_sigma?: number;
@@ -67,6 +79,7 @@ export interface IrodoriOptions {
   speaker_kv_scale?: number;
   speaker_kv_min_t?: number;
   speaker_kv_max_layers?: number;
+  speaker_uncond_mode?: 'mask' | 'noise';
   /** Pins the take. When unset, the plugin picks one and records it in `narration.seed`. */
   seed?: number;
   trim_tail?: boolean;
@@ -74,7 +87,8 @@ export interface IrodoriOptions {
   tail_std_threshold?: number;
   tail_mean_threshold?: number;
   max_text_len?: number;
-  max_caption_len?: number;
+  max_voice_len?: number;
+  max_style_len?: number;
   lora_adapter?: string;
   chunking_enabled?: boolean;
   chunk_min_chars?: number;
@@ -83,7 +97,7 @@ export interface IrodoriOptions {
 
 export interface IrodoriVoice extends CommonVoice {
   server: 'irodori';
-  /** A registered voice id, 'none' for a caption-only voice, or a clip in the project the plugin uploads. */
+  /** A registered voice id, 'none' for a voice made from `irodori.voice_caption`, or a clip in the project the plugin uploads. */
   voice?: string | { id: string } | { file: string };
   /** Defaults to 'irodori-tts'. */
   model?: string;

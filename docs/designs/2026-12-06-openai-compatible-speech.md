@@ -507,6 +507,35 @@ and so does the Celesta Agent Skill's `references/dialogue.md`.
     remove each other's fresh lock.
   - Treat `EPERM` from `process.kill(pid, 0)` as alive.
 
+## Irodori-TTS v5 (2026-12-12)
+
+Irodori-TTS-Server moved to Irodori-TTS v5 (checked at `274f55f` with
+`Aratako/Irodori-TTS-v5-Small`). It serves v5 checkpoints only, and its
+`irodori` options changed:
+
+- `caption` became `voice_caption` (who speaks, a speaker source of its own,
+  not combined with a reference voice) and `style_caption` (how it is
+  spoken, with any speaker). `cfg_scale_caption`, `max_caption_len`,
+  `cfg_scale`, and the `joint` guidance mode went too. The server refuses
+  them with an error naming the replacement.
+- New options: `cfg_scale_voice`, `cfg_scale_style`, `cfg_scale_tag`, their
+  `cfg_min_t_*`, `max_voice_len`, `max_style_len`, `speaker_uncond_mode`,
+  and continuation (`original_text`, `continuation_wav`,
+  `continuation_latent`).
+- Delivery is written as tags in the text, free-form (`[soft giggle]`) or
+  scoped (`<whisper>…</whisper>`), in place of v4's emoji.
+- The SSE events, the seed, and the 48 kHz mono 16-bit chunks are as before.
+
+The plugin follows the server, as it names options by the server's names:
+the typed `irodori` options are v5's, and v4's are refused at `config` with
+v5's names. A v4 server still gets `caption` through `extraBody`. The text
+the mouth's vowels come from leaves tags out. The fixtures were recorded
+again from the v5 server.
+
+The cache key does not cover the model the server runs, so a line whose
+request did not change keeps its v4 take after the server moves to v5; a
+`revision` makes the new model synthesize it.
+
 ## Later
 
 - Starting a local Irodori-TTS-Server on demand from the plugin and
