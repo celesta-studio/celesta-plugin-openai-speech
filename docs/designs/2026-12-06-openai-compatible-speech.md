@@ -75,16 +75,19 @@ targets.
 ## Constraints
 
 - The plugin is component-only (no process) and published for the target
-  `any`. Its module is bundled by a Celesta checkout's
-  `scripts/plugins/build.mts`, with `react` and `@celesta.studio/*` left as
-  imports that the runtime serves. The `@celesta.studio/*` packages are not
-  on npm.
+  `any`. Its own `scripts/package.mts` bundles the module with esbuild,
+  with `react` and `@celesta.studio/*` left as imports that the runtime
+  serves, and checks its declarations against a Celesta checkout's project
+  types, as the `@celesta.studio/*` packages are not on npm. Celesta's
+  `scripts/plugins/build.mts` is for Celesta's own plugins and is not used.
+  `plugin.json`'s `celesta` range is written by hand, as
+  `celesta-plugin-inochi2d` does.
 - Tests come in two layers.
   - **Unit tests** need neither the servers nor a Celesta checkout. They
     cover parsing, checks, the cache, and replayed server responses, as
     `celesta-plugin-inochi2d`'s tests do.
   - **Integration tests** run against a Celesta checkout. They build the
-    plugin with its `build.mts`, run a composition's `prepare()` through
+    plugin with `scripts/package.mts`, run a composition's `prepare()` through
     Celesta's CLI with recorded server responses, and plan the narrated
     lines with `@celesta.studio/character`. They catch what a new Celesta
     version breaks: the build, the runtime's imports, and the WAV and
@@ -217,6 +220,12 @@ bundling, for example by giving ESM bundles a `require`. A fix in Celesta
 is its own pull request there, and it raises the oldest Celesta release
 this plugin supports. Other plugins with CommonJS dependencies gain from
 it too.
+
+It did fail, with `Dynamic require of "node:assert" is not supported`.
+Celesta's CLI now gives an entry's bundle a `require`
+(celesta-studio/Celesta#960), and the plugin's own build also gives its
+bundle one, through an esbuild banner, so the plugin runs on a CLI with or
+without that change (checked on both).
 
 ### Speakers
 
@@ -385,10 +394,19 @@ preview, its audio pass, schema and refresh runs, export, and MCP. Each
 synthesis therefore holds a lock file, `<key>.lock`, created with `wx` and
 holding its pid and start time. Another runtime that wants the same key
 waits for the entry instead of synthesizing it again. It takes the lock
-over only when the holder's pid is gone, or when the lock is older than
-the idle timeout and its file has not been touched. The holder touches the
-file while the server streams. This keeps one take per key, and a server
-that handles one request at a time does not get the same line twice.
+over only when the holder's pid is gone, or when the file has not been
+touched for 30 seconds. The holder touches it on a timer for as long as it
+holds it, whatever it waits for: the queue of its own lines, a key prompt,
+or a slow server. (An earlier draft touched it only as the server streamed
+and judged staleness by the idle timeout; a line that waited in the queue
+longer than that was then synthesized twice.) Where the filesystem has no
+hard links, the lock is created exclusively in place. This keeps one take
+per key, and a server that handles one request at a time does not get the
+same line twice.
+
+A failure that every remaining line would meet too (the key cannot be read,
+the server cannot be reached or stops answering, a 401 or 403) stops the
+lines still queued: no key prompt per line, no full timeout per line.
 
 The entry records the server's answer: the chunk or word spans, and for
 Irodori the seed of the take.
@@ -444,9 +462,9 @@ server's `IRODORI_SYNTHESIS_WAIT_TIMEOUT` (300 s by default) can be raised.
 
 ### Release
 
-A component-only plugin builds one `any.zip`, as Celesta's
-`scripts/package-media-plugins.py` does for its component plugins. It does
-not use inochi2d's per-target Cargo packaging. The repository starts
+A component-only plugin builds one `any.zip` with `scripts/package.mts`,
+which also collects the license texts of the npm packages the module
+bundles under `licenses/npm/`. The repository starts
 local. Pushing it to GitHub is done with the maintainer's go-ahead, and
 registering it for Trusted Publishing on registry.celesta.studio is the
 maintainer's step. The work is done when the plugin, its tests, the release
@@ -488,6 +506,35 @@ and so does the Celesta Agent Skill's `references/dialogue.md`.
     that the renamed file is still the stale one, so two waiters cannot
     remove each other's fresh lock.
   - Treat `EPERM` from `process.kill(pid, 0)` as alive.
+
+## Irodori-TTS v5 (2026-12-12)
+
+Irodori-TTS-Server moved to Irodori-TTS v5 (checked at `274f55f` with
+`Aratako/Irodori-TTS-v5-Small`). It serves v5 checkpoints only, and its
+`irodori` options changed:
+
+- `caption` became `voice_caption` (who speaks, a speaker source of its own,
+  not combined with a reference voice) and `style_caption` (how it is
+  spoken, with any speaker). `cfg_scale_caption`, `max_caption_len`,
+  `cfg_scale`, and the `joint` guidance mode went too. The server refuses
+  them with an error naming the replacement.
+- New options: `cfg_scale_voice`, `cfg_scale_style`, `cfg_scale_tag`, their
+  `cfg_min_t_*`, `max_voice_len`, `max_style_len`, `speaker_uncond_mode`,
+  and continuation (`original_text`, `continuation_wav`,
+  `continuation_latent`).
+- Delivery is written as tags in the text, free-form (`[soft giggle]`) or
+  scoped (`<whisper>…</whisper>`), in place of v4's emoji.
+- The SSE events, the seed, and the 48 kHz mono 16-bit chunks are as before.
+
+The plugin follows the server, as it names options by the server's names:
+the typed `irodori` options are v5's, and v4's are refused at `config` with
+v5's names. A v4 server still gets `caption` through `extraBody`. The text
+the mouth's vowels come from leaves tags out. The fixtures were recorded
+again from the v5 server.
+
+The cache key does not cover the model the server runs, so a line whose
+request did not change keeps its v4 take after the server moves to v5; a
+`revision` makes the new model synthesize it.
 
 ## Later
 

@@ -1,0 +1,6 @@
+# The Celesta release whose project types the module is checked against
+# (scripts/package.mts), and whose CLI the integration tests run, until
+# Celesta's packages are on npm: its tag and that tag's commit, which the
+# workflows check out. It must be in plugin.json's `celesta` range
+# (package.mts checks).
+v0.11.0 57d78b626bbd28289fd8f15a2d8c8d21dc2a36dc

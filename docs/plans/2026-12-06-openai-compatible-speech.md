@@ -19,7 +19,7 @@ into PCM samples and spans.
 **Tech Stack:** TypeScript (ESM, Node ≥ 24), undici, eventsource-parser,
 Vitest 5, pnpm.
 
-**Spec:** [`docs/design.md`](design.md). Read it before any task; this plan
+**Spec:** [`docs/designs/2026-12-06-openai-compatible-speech.md`](../designs/2026-12-06-openai-compatible-speech.md). Read it before any task; this plan
 argues from it and does not repeat its reasons.
 
 ## Global Constraints
@@ -671,7 +671,7 @@ Behaviour, all from the spec's Cache and Takes sections:
 - [ ] **Step 6: Run** the integration tests, then the full unit suite.
   Expect PASS.
 - [ ] **Step 7: Live check (not committed).** Against
-  `<Irodori-TTS-Server URL>` and `http://localhost:8880`, run the
+  the author's Irodori-TTS-Server and `http://localhost:8880`, run the
   integration entry without the replay server, using
   `CELESTA_CHECKOUT=… LIVE=1`. The test file switches its URLs on `LIVE`
   and skips the request-count assertion. Record the result for the
@@ -753,9 +753,7 @@ Behaviour, all from the spec's Cache and Takes sections:
 
 ### Task 12: Celesta docs and Agent Skill (in the Celesta repository)
 
-Work in the Celesta worktree
-`<a Celesta checkout>`,
-on a new branch `claude/openai-speech-plugin-docs` from `origin/main`. Do
+Work in a Celesta checkout, on a new branch `claude/openai-speech-plugin-docs` from `origin/main`. Do
 not open a pull request: it links a repository that is not pushed yet.
 
 **Files:**
