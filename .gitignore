@@ -7,4 +7,4 @@ node_modules/
 /celesta/
 # The demo's narration cache and export.
 /.celesta/
-/demo.mp4
+/demo*.mp4

@@ -1,7 +1,7 @@
 // The plugin's demo: two portraits talking. しずく speaks through
-// Irodori-TTS-Server (a voice cloned from a reference clip Irodori itself
-// designed from a caption, with a caption and emoji per line for the
-// delivery); こむぎ speaks through Kokoro-FastAPI. planDialogue(),
+// Irodori-TTS-Server with Irodori-TTS v5 (a voice cloned from a reference
+// clip Irodori itself designed from a caption, with a style caption and tags
+// per line for the delivery); こむぎ speaks through Kokoro-FastAPI. planDialogue(),
 // <DialogueSeries>, and the portraits' lip sync are Celesta's own.
 //
 // Build the plugin (see the README) and Celesta's media plugins, start the
@@ -27,7 +27,7 @@ const HEIGHT = 720;
 const FPS = 30;
 const PORTRAITS = './demo/portraits';
 
-const CHEERFUL = '明るく元気な若い女性の声。はきはきと、親しみやすく話す。';
+const CHEERFUL = '明るく元気に、はきはきと親しみやすく話す。';
 
 const script: SpeechNarrationLine[] = [
   {
@@ -49,17 +49,17 @@ const script: SpeechNarrationLine[] = [
     id: 'surprised',
     speaker: 'shizuku',
     text: 'えっ、本当に？ わたしのほうは、遠くの GPU で作ってるんだよ。',
-    spokenText: 'えっ、本当に？😮 わたしのほうは、遠くのジーピーユーで作ってるんだよ。',
+    spokenText: '[surprised gasp]えっ、本当に？ わたしのほうは、遠くのジーピーユーで作ってるんだよ。',
     lipSyncText: 'えっ ほんとうに わたしのほうは とおくの じーぴーゆーで つくってるんだよ',
-    voice: { irodori: { caption: '驚いた様子で、目を丸くして話す明るい若い女性の声。' } },
+    voice: { irodori: { style_caption: '驚いた様子で、目を丸くして話す。' } },
   },
   {
     id: 'whisper',
     speaker: 'shizuku',
     text: '……ここだけの話、一度作った声はキャッシュに残るんだ。',
-    spokenText: '……ここだけの話、一度作った声はキャッシュに残るんだ🤫',
+    spokenText: '<whisper>……ここだけの話、一度作った声はキャッシュに残るんだ。</whisper>',
     lipSyncText: 'ここだけのはなし いちどつくったこえは きゃっしゅに のこるんだ',
-    voice: { irodori: { caption: 'ささやくように小声で、いたずらっぽく話す若い女性の声。' } },
+    voice: { irodori: { style_caption: 'いたずらっぽく、内緒話をするように話す。' } },
   },
   {
     id: 'second',
@@ -73,8 +73,9 @@ const script: SpeechNarrationLine[] = [
     speaker: 'shizuku',
     expression: 'smile',
     text: 'そういうこと。口の形も、声に合わせて動くよ。',
+    spokenText: '[soft giggle]そういうこと。口の形も、声に合わせて動くよ。',
     lipSyncText: 'そういうこと くちのかたちも こえにあわせて うごくよ',
-    voice: { irodori: { caption: '楽しそうに笑いながら話す、明るい若い女性の声。' } },
+    voice: { irodori: { style_caption: '楽しそうに笑いながら話す。' } },
   },
 ];
 
@@ -94,7 +95,7 @@ export async function prepare(): Promise<void> {
         server: 'irodori',
         baseUrl: process.env.IRODORI_URL ?? 'http://127.0.0.1:8088',
         voice: { file: './demo/voices/shizuku-reference.wav' },
-        irodori: { caption: CHEERFUL },
+        irodori: { style_caption: CHEERFUL },
       },
       komugi: {
         server: 'kokoro',
@@ -139,7 +140,7 @@ export default function Root() {
       </Text>
       <CharacterView ref={views.shizuku} character={shizuku} x={180} y={120} mouth="closed" />
       <CharacterView ref={views.komugi} character={komugi} x={740} y={120} mouth="closed" />
-      <Text x={360} y={96} anchorX={0.5} style={label}>Irodori-TTS · remote GPU</Text>
+      <Text x={360} y={96} anchorX={0.5} style={label}>Irodori-TTS v5 · remote GPU</Text>
       <Text x={920} y={96} anchorX={0.5} style={label}>Kokoro-FastAPI · this Mac</Text>
       <DialogueSeries plan={plan} views={views} />
     </Composition>
